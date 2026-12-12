@@ -69,6 +69,15 @@ Project content goes here.
 
 Price of Compute uses weight 10. Use `layout` when a project needs a custom interactive page. The navigation and project overview share Hugo's menu entries, so no separate list of projects needs updating.
 
+## Header colors
+
+Set `params.headerTheme` in `hugo.toml` to `midnight-blue` (default), `blue-granite`, or `mist`.
+For a temporary preview, run `HUGO_PARAMS_HEADERTHEME=mist hugo server` or
+`HUGO_PARAMS_HEADERTHEME=blue-granite hugo server`.
+
+Click the rays or focus them and press Space to pause or resume the animation.
+The header shows still arrows when reduced motion is enabled.
+
 ## Replace the portrait
 
 Replace `static/images/selim-amar.jpg` with a landscape portrait. The homepage shows the photo in a 4:3 frame at the top right on wider screens, preserving the left edge where the subject appears in the current photo. Update the image dimensions and alt text in `layouts/index.html` when replacing it.

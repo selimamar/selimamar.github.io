@@ -1,5 +1,9 @@
+{{- $theme := site.Params.headerTheme | default "midnight-blue" -}}
+{{- $colors := dict "midnight-blue" "#091f37" "blue-granite" "#4d5d73" "mist" "#dfe8ee" -}}
+{{- $background := index $colors $theme -}}
+{{- if not $background }}{{ errorf "Unknown headerTheme %q" $theme }}{{ end -}}
 <!doctype html>
-<html lang="{{ site.Language.Locale }}">
+<html lang="{{ site.Language.Locale }}" data-header-theme="{{ $theme }}" style="--header-bg: {{ $background }}">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,7 +11,7 @@
     <title>{{ if .IsHome }}{{ site.Title }}{{ else }}{{ .Title }} · {{ site.Params.name }}{{ end }}</title>
     <meta name="description" content="{{ $description }}">
     <meta name="author" content="{{ site.Params.name }}">
-    <meta name="theme-color" content="#eceef0">
+    <meta name="theme-color" content="{{ $background }}">
     {{ $hasProductionURL := not (strings.Contains site.BaseURL ".example/") }}
     <meta property="og:type" content="website">
     <meta property="og:title" content="{{ if .IsHome }}{{ site.Title }}{{ else }}{{ .Title }} · {{ site.Params.name }}{{ end }}">
@@ -35,6 +39,14 @@
     </main>
     {{ partial "footer.html" . }}
     <script>
+      const rayToggle = document.querySelector('[data-ray-toggle]');
+      if (rayToggle) {
+        rayToggle.addEventListener('click', () => {
+          const paused = rayToggle.parentElement.classList.toggle('paused');
+          rayToggle.setAttribute('aria-label', paused ? 'Resume ray animation' : 'Pause ray animation');
+        });
+        rayToggle.hidden = false;
+      }
       const toggle = document.querySelector('[data-nav-toggle]');
       const menu = document.querySelector('[data-nav-menu]');
       const dropdowns = document.querySelectorAll('[data-nav-dropdown]');

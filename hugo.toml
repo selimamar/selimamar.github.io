@@ -5,6 +5,7 @@ enableRobotsTXT = true
 disableKinds = ["taxonomy", "term"]
 
 [params]
+  headerTheme = "midnight-blue" # midnight-blue, blue-granite, or mist
   description = "Personal academic website of Selim Amar, PhD student in Mathematics at Stanford University."
   name = "Selim Amar"
   role = "PhD Student in Mathematics"

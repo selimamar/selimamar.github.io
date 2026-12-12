@@ -1,0 +1,61 @@
+<div class="ray-space">
+  <button type="button" data-ray-toggle aria-label="Pause ray animation" hidden></button>
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 74" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+    <defs>
+      <linearGradient id="ray-ink" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="600" y2="0">
+        <stop stop-color="var(--ray-edge)" stop-opacity="0"/>
+        <stop offset=".23" stop-color="var(--ray-edge)" stop-opacity=".75"/>
+        <stop offset=".56" stop-color="var(--ray-ink)" stop-opacity=".93"/>
+        <stop offset=".79" stop-color="var(--ray-ink)" stop-opacity=".7"/>
+        <stop offset="1" stop-color="var(--ray-edge)" stop-opacity="0"/>
+      </linearGradient>
+      <linearGradient id="ray-trail">
+        <stop stop-color="var(--ray-ink)" stop-opacity="0"/>
+        <stop offset="1" stop-color="var(--ray-ink)" stop-opacity=".88"/>
+      </linearGradient>
+      <path id="ray-arrow" fill="var(--ray-tip)" d="M-4.8 -2.75 L5.2 0 L-4.8 2.75 L-3.8 0Z"/>
+      <g id="ray-marker">
+        <path fill="url(#ray-trail)" d="M-30 -0.22 L-2 -0.95 L-2 .95 L-30 .22Z"/>
+        <use href="#ray-arrow"/>
+      </g>
+    </defs>
+    {{/* Each ray meets at (346,42). Reuse its path for the moving marker. */}}
+    {{ range $compact := slice false true }}
+      {{ $steps := cond $compact 4 7 }}
+      {{ $slope := cond $compact 0.054 0.022 }}
+      {{ $delays := cond $compact (dict "-2" -4.9 "1" -8.62 "3" -13.7 "-1" -18.2) (dict "-5" -4.9 "2" -8.62 "6" -13.7 "-2" -18.2) }}
+      <g class="{{ cond $compact "rays-compact" "rays-wide" }}" fill="none">
+        {{ range $i := seq (sub 0 $steps) $steps }}
+          {{ $t := div (float $i) (add $steps 1) }}
+          {{ $start := sub 42 (mul 346 $slope $i) }}
+          {{ $path := printf "M0 %.2f L346 42 Q473 %.2f 600 %.2f" $start (add 42 (mul 6 $t)) (add 42 (mul 108 $t)) }}
+          <path d="{{ $path }}" stroke="url(#ray-ink)" stroke-width="{{ cond $compact ".8" ".82" }}"/>
+          {{ with index $delays (string $i) }}
+            <g class="ray-tracer" style="offset-path: path('{{ $path }}'); animation-delay: {{ . }}s">
+              <use href="#ray-marker"{{ if $compact }} transform="scale(1.66 1.04)"{{ end }}/>
+            </g>
+          {{ end }}
+        {{ end }}
+        {{ if $compact }}
+          <g class="ray-still">
+            <use href="#ray-arrow" transform="translate(154 73.1) rotate(171) scale(1.7 1.25)"/>
+            <use href="#ray-arrow" transform="translate(185 50.7) rotate(-3) scale(1.7 1.25)"/>
+            <use href="#ray-arrow" transform="translate(210 20) rotate(9) scale(1.7 1.25)"/>
+          </g>
+          <path stroke="var(--ray-arc)" stroke-opacity=".68" stroke-width=".85"
+                d="M325 -4 Q401 42 325 88 M415 -4 Q453 42 415 88 M501 -4 Q525 42 501 88"/>
+        {{ else }}
+          <g class="ray-still">
+            <use href="#ray-arrow" transform="translate(154 67.34) rotate(172.48)"/>
+            <use href="#ray-arrow" transform="translate(185 49.08) rotate(-2.52)"/>
+            <use href="#ray-arrow" transform="translate(210 21.06) rotate(8.76)"/>
+          </g>
+          <path stroke="var(--ray-arc)" stroke-opacity=".68" stroke-width=".85"
+                d="M300 -4 C369 18 369 66 300 88 M390 -4 C429 18 429 66 390 88 M453 -4 C483 18 483 66 453 88 M520 -4 C541 18 541 66 520 88"/>
+        {{ end }}
+        <path stroke="var(--header-accent)" stroke-width="{{ cond $compact 2.5 3 }}" stroke-linecap="round"
+              d="M346 42 Q473 36 600 -66 M346 42 Q473 48 600 150"/>
+      </g>
+    {{ end }}
+  </svg>
+</div>
