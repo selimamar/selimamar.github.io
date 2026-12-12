@@ -1,0 +1,43 @@
+/* Keep the original text column when there is space for a separate margin. */
+.prose:has(.research-figure:not([hidden])) {
+  position: relative;
+  max-width: none;
+  container-type: inline-size;
+}
+.prose > :is(h2, p) { max-width: 790px; }
+.prose > h2 { clear: both; }
+
+.research-figure {
+  float: right;
+  width: 35%;
+  margin: 1rem 0 .8rem 1.55rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.research-figure svg { display: block; width: 100%; opacity: .83; }
+
+@container (max-width: 495px) {
+  .research-figure:not([hidden]) {
+    display: block;
+    float: none;
+    width: min(85%, 218px);
+    margin: .5rem auto 1rem;
+  }
+  .research-figure[data-figure="lens"] { width: min(85%, 185px); }
+}
+@container (min-width: 780px) {
+  .research-figure { width: 31.25%; }
+}
+@container (min-width: 1050px) {
+  .research-figure {
+    position: absolute;
+    float: none;
+    margin: 0;
+    left: calc(50% + 395px);
+    transform: translateX(-50%);
+    width: min(318px, 97.5% - 770.25px);
+  }
+  .research-figure[data-figure="lens"] { top: 2.3rem; }
+}

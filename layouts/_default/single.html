@@ -1,3 +1,12 @@
+{{ define "page-head" }}
+  {{ if .HasShortcode "research-figure" }}
+    {{ $style := resources.Get "css/research.css" | minify | fingerprint }}
+    {{ $script := resources.Get "js/research.js" | minify | fingerprint }}
+    <link rel="stylesheet" href="{{ $style.RelPermalink }}" integrity="{{ $style.Data.Integrity }}">
+    <script defer src="{{ $script.RelPermalink }}" integrity="{{ $script.Data.Integrity }}"></script>
+  {{ end }}
+{{ end }}
+
 {{ define "main" }}
   <article class="page shell">
     <header class="page-header">
