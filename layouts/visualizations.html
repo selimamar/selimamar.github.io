@@ -1,0 +1,87 @@
+{{ define "page-head" }}
+  {{ $style := resources.Get "css/visualizations.css" | minify | fingerprint }}
+  {{ $script := resources.Get "js/visualizations.js" | minify | fingerprint }}
+  <link rel="stylesheet" href="{{ $style.RelPermalink }}" integrity="{{ $style.Data.Integrity }}">
+  <script defer src="{{ $script.RelPermalink }}" integrity="{{ $script.Data.Integrity }}"></script>
+{{ end }}
+
+{{ define "main" }}
+  <article class="page shell visualization-page">
+    <header class="page-header">
+      <p class="eyebrow">Selim Amar · Projects</p>
+      <h1>{{ .Title }}</h1>
+      <div class="short-rule" aria-hidden="true"></div>
+    </header>
+    <noscript><p>Enable JavaScript to play the animations and explore the diagrams.</p></noscript>
+    {{ range .Params.figures }}
+      {{ template "visualization-study" (dict "figure" . "nested" false) }}
+    {{ end }}
+    {{ with .Params.inverse_problems }}
+      <section class="study-group" id="inverse-problems" aria-labelledby="inverse-heading">
+        <h2 id="inverse-heading">Inverse Problems</h2>
+        <div class="short-rule" aria-hidden="true"></div>
+        <p class="inverse-intro">{{ $.Params.inverse_intro }}</p>
+        <div class="inverse-grid">
+          {{ range . }}
+            {{ template "visualization-study" (dict "figure" . "nested" true) }}
+          {{ end }}
+        </div>
+      </section>
+    {{ end }}
+  </article>
+{{ end }}
+
+{{ define "visualization-study" }}
+  {{ with .figure }}
+    <section class="study" id="{{ .id }}" aria-labelledby="{{ .id }}-heading">
+      <div class="study-copy">
+        <span class="eyebrow">{{ .topic }}</span>
+        {{ if $.nested }}
+          <h3 id="{{ .id }}-heading">{{ .title }}</h3>
+        {{ else }}
+          <h2 id="{{ .id }}-heading">{{ .title }}</h2>
+        {{ end }}
+        {{ with .caption }}<p>{{ . }}</p>{{ end }}
+        {{ with .key }}
+          <div class="study-key">{{ range . }}<span>{{ . }}</span>{{ end }}</div>
+        {{ end }}
+        {{ if eq .id "sheets" }}
+          <p class="study-convention" hidden>With the convention <i>e</i><sup><i>iσt</i></sup>,
+            <span id="sheets-detail" role="status"></span></p>
+        {{ else }}
+          <span id="{{ .id }}-detail" class="study-detail" role="status"></span>
+        {{ end }}
+        <div class="study-controls" hidden>
+          <div class="study-choices" role="group" aria-label="{{ .selector }}">
+            {{ with .control }}<span>{{ . }}</span>{{ end }}
+            {{ $selected := .selected | default 0 }}
+            {{ range $i, $name := .choices }}
+              <button type="button" aria-pressed="{{ eq $i $selected }}">{{ $name }}</button>
+            {{ end }}
+          </div>
+          {{ if eq .id "waveform" }}
+            <div class="study-stages" role="group" aria-label="Waveform stages">
+              <button type="button" data-position="170">Emit</button>
+              <button type="button" data-position="645">Record</button>
+              <button type="button" data-position="1000">Invert</button>
+            </div>
+          {{ end }}
+        </div>
+      </div>
+      <div class="study-player" hidden>
+        {{ if eq .id "waveform" }}
+          <script type="application/json" class="waveform-images">{{ hugo.Data.waveform | jsonify | safeJS }}</script>
+        {{ end }}
+        <button class="study-diagram" type="button" aria-describedby="{{ .id }}-detail">
+          <svg viewBox="{{ if eq .id "waveform" }}-120 -94 240 188{{ else }}-120 -78 240 156{{ end }}"
+               fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"></svg>
+        </button>
+        <div class="study-transport">
+          <button class="study-play" type="button">Play</button>
+          <input id="{{ .id }}-progress" type="range" min="0" max="1000" value="{{ .position }}">
+          <label for="{{ .id }}-progress">{{ .parameter }}</label>
+        </div>
+      </div>
+    </section>
+  {{ end }}
+{{ end }}
