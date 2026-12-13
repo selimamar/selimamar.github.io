@@ -23,6 +23,26 @@ const json = async (directory, name) => JSON.parse(await readFile(path.join(dire
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
 const positive = value => Number.isFinite(value) && value > 0;
 
+// Math.log and powers can differ in their last bits across Node builds.
+// Keep the stored predictions, identities, counts and metadata exact.
+function diagnosticsMatch(saved, expected) {
+  if (!saved || !Array.isArray(saved.rows) || saved.rows.length !== expected.rows.length) return false;
+  const close = (a, b) => Number.isFinite(a) && Number.isFinite(b)
+    && Math.abs(a - b) <= 1e-12 * Math.max(1, Math.abs(b));
+  const normalized = { ...saved, rows: saved.rows.map((row, i) =>
+    close(row?.residual, expected.rows[i].residual) ? { ...row, residual: expected.rows[i].residual } : row) };
+  for (const key of ['mean', 'sigma', 'skewness', 'excessKurtosis', 'rmsle', 'mape']) {
+    if (close(saved[key], expected[key])) normalized[key] = expected[key];
+  }
+  if (saved.gaussian && expected.gaussian) {
+    normalized.gaussian = { ...saved.gaussian };
+    for (const key of ['mean', 'sigma']) {
+      if (close(saved.gaussian[key], expected.gaussian[key])) normalized.gaussian[key] = expected.gaussian[key];
+    }
+  }
+  return isDeepStrictEqual(normalized, expected);
+}
+
 /** Check the same signatures the browser checks, before a static deployment. */
 export async function validatePublication(directory = root) {
   const names = ['price-catalog', 'benchmarks', 'cpu-benchmarks-expanded', 'gpu-cpu-benchmarks',
@@ -60,7 +80,7 @@ export async function validatePublication(directory = root) {
     }
     const stats = residualDiagnostics(model.validation);
     assert(Math.abs(stats.mape - model.validation.mape) < 1e-12
-      && isDeepStrictEqual(residuals.models?.[kind], { model: model.id, priceUpdatedAt: catalog.updatedAt, ...stats }),
+      && diagnosticsMatch(residuals.models?.[kind], { model: model.id, priceUpdatedAt: catalog.updatedAt, ...stats }),
       `The ${kind.toUpperCase()} errors or residuals disagree with the predictions.`);
   }
   assert(positive(cpu.fit.A) && ['A', 'logA', 'keys', 'slopes', 'reference'].every(key =>

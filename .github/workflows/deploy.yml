@@ -58,14 +58,28 @@ jobs:
 
       - name: Test compute models and publication safety
         working-directory: compute-price
-        run: node --test test/*.test.mjs
+        run: |
+          node --test --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=junit --test-reporter-destination="$RUNNER_TEMP/tests.xml" test/*.test.mjs
+
+      - name: Identify failed tests in the check summary
+        if: failure()
+        run: |
+          python - <<'PY'
+          import os, pathlib, xml.etree.ElementTree as ET
+          report = pathlib.Path(os.environ["RUNNER_TEMP"]) / "tests.xml"
+          if report.exists():
+              for test in ET.parse(report).iter("testcase"):
+                  if test.find("failure") is not None:
+                      print("::error::Failed test " + test.get("name", "unknown").replace("%", "%25").replace("\n", " ").replace("\r", " "))
+          PY
 
       - name: Restore the last complete compute publication
         uses: actions/cache/restore@v5
         with:
-          key: compute-publication-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: compute-publication-v2-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            compute-publication-v1-${{ runner.os }}-
+            compute-publication-v2-${{ runner.os }}-
           # Never restore benchmark inputs or source code over the checkout.
           path: |
             compute-price/data/prices.json
@@ -98,7 +112,7 @@ jobs:
         if: steps.compute_refresh.outcome == 'success'
         uses: actions/cache/save@v5
         with:
-          key: compute-publication-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: compute-publication-v2-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             compute-price/data/prices.json
             compute-price/data/price-catalog.json

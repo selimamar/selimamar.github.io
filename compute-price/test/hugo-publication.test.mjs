@@ -96,6 +96,10 @@ test('offline replay never fetches prices or changes their status, even if a mod
 test('validation catches duplicate predictions and altered residuals with matching dates and counts', async t => {
   const directory = await fixture(t);
   const residuals = await readJson(directory, 'data/residual-diagnostics.json');
+  residuals.models.cpu.rows[0].residual += Number.EPSILON;
+  residuals.models.cpu.skewness += Number.EPSILON;
+  await writeFile(path.join(directory, 'data/residual-diagnostics.json'), JSON.stringify(residuals));
+  await validatePublication(directory);
   residuals.models.cpu.rows[0].residual += 0.01;
   await writeFile(path.join(directory, 'data/residual-diagnostics.json'), JSON.stringify(residuals));
   await assert.rejects(validatePublication(directory), /residuals disagree/);
