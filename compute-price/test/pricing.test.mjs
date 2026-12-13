@@ -294,6 +294,11 @@ test('Azure catalog uses exact active hardware and rejects burstable, premium OS
   const spec = { provider: 'azure', name: normal.armSkuName, vcpus: rows[0].vcpus, ramGiB: rows[0].ramGiB,
     cpuAllocation: 'DEDICATED', status: 'ACTIVE', sourceUrl: 'https://github.com/SpareCores/sc-data-dumps' };
   assert.equal(parseAzureCatalog([normal], observedAt, [spec]).length, 1);
+  const fractional = parseAzureCatalog([normal], observedAt, [{ ...spec, gpuCount: 0.25, gpu: 'A10' }])[0];
+  assert.equal(fractional.gpuAllocation, 'fractional');
+  const fpga = parseAzureCatalog([normal], observedAt, [{ ...spec, acceleratorKind: 'other' }])[0];
+  assert.equal(fpga.acceleratorKind, 'other');
+  assert.equal(fpga.gpuCount, undefined);
   for (const mutation of [{ cpuAllocation: 'BURSTABLE' }, { status: 'RETIRED' }, { name: 'unmatched' }]) {
     assert.equal(parseAzureCatalog([normal], observedAt, [{ ...spec, ...mutation }]).length, 0);
   }
@@ -320,6 +325,23 @@ test('Azure explicit Series Linux GPU products retain the complete VM rate and s
   assert.equal(result.vramCapacity.value, 80);
   assert.equal(result.vramCapacity.unit, 'GB');
   assert.equal(result.specLicense, 'CC-BY-SA-4.0');
+});
+
+test('Inspector run 0 uses the alicloud directory for Alibaba Cloud and an exact source commit', async () => {
+  const data = JSON.parse(await readFile(new URL('../data/sparecores-benchmarks.json', import.meta.url)));
+  const record = data.records.find(row => row.provider === 'alibaba' && row.name === 'ecs.c6.large');
+  const run = record.geekbench6Multi;
+  const vm = { provider: record.provider, name: record.name, ramGiB: run.ramGiB, vcpus: run.vcpus };
+  const attach = (url, sourceCommit = data.attribution.sourceCommit) => attachGPUAndCPUBenchmarks([vm], {
+    methodology: data.methodology, attribution: { sourceCommit },
+    records: [{ ...record, geekbench6Multi: { ...run, url } }],
+  })[0].geekbench6Multi;
+  assert.match(run.url, /\/alicloud\/ecs\.c6\.large\/0\/geekbench\/stdout$/);
+  assert.equal(attach(run.url).score, run.score);
+  assert.equal(attach(run.url, 'a'.repeat(40)), undefined);
+  for (const path of ['aws/ecs.c6.large/0', 'alicloud/ecs.c6.large/1', 'alicloud/ecs.c6.xlarge/0']) {
+    assert.equal(attach(run.url.replace('alicloud/ecs.c6.large/0', path)), undefined);
+  }
 });
 
 test('Pinned original Spare Cores CPU output is accepted only with exact path, Linux kernel and verified nominal hardware', async () => {

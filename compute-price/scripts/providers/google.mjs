@@ -29,23 +29,96 @@ export function parseGoogleNetworkPrices(html, now) {
   const sourceUrl = GOOGLE_PRICING_ROOT + 'network-optimized';
   for (const table of tables(html)) {
     if (table.region !== 'Iowa (us-central1)' || table.headers[0] !== 'Machine Type') continue;
-    const priceIndex = table.headers.findIndex(value => /^(?:Default|Price)\b/.test(value) && /\(USD\)/.test(value));
-    const cpuIndex = table.headers.indexOf('Cores (Hyper threaded)'), ramIndex = table.headers.indexOf('Memory');
+    const priceIndex = table.headers.findIndex(value => /^(?:Default|Price)\b/.test(value) && /\(USD\)/.test(value)
+      && !/CUD|commitment|Spot|Flex-start/i.test(value));
+    const cpuIndex = table.headers.indexOf('Cores (Hyper threaded)');
+    const ramIndex = table.headers.findIndex(header => header === 'Memory' || header === 'Memory (GiB)');
+    const ssdIndex = table.headers.indexOf('Local SSD');
     if (priceIndex < 0 || cpuIndex < 0 || ramIndex < 0) continue;
     for (const cells of table.rows) {
       const name = cells[0], hourlyUsd = hourly(cells[priceIndex]), vcpus = number(cells[cpuIndex]), ramGiB = number(cells[ramIndex]);
-      if (cells.length !== table.headers.length || !/^(?:c4n|m4n)-(?:standard|highmem|highcpu|megamem|ultramem|hypermem)-\d+$/.test(name)
+      if (cells.length !== table.headers.length || !/^(?:c4n|m4n)-(?:standard|highmem|highcpu|megamem|ultramem|hypermem)-\d+(?:-lssd)?$/.test(name)
+        || (name.endsWith('-lssd') && !/^[\d,]+ GiB$/.test(cells[ssdIndex] ?? ''))
         || !(hourlyUsd > 0) || !(vcpus > 0) || !(ramGiB > 0)) continue;
       const row = { id: `gcp:${name}`, provider: 'gcp', name, region: REGION, family: name.split('-')[0],
         vcpus, ramGiB, hourlyUsd, observedAt: now, priceSourceUrl: sourceUrl, specSourceUrl: sourceUrl,
         cpuTenancy: 'dedicated-vCPU', acceleratorKind: null, billingKind: 'on-demand', consumptionModelId: '7754-699E-0EBF',
-        memoryUnitBasis: 'The provider defines JEDEC GB as binary GiB on the pricing page.',
+        ...(name.endsWith('-lssd') ? { storage: cells[ssdIndex] } : {}),
+        memoryUnitBasis: table.headers[ramIndex] === 'Memory (GiB)' ? 'Google explicitly labels memory in GiB.'
+          : 'The provider defines JEDEC GB as binary GiB on the pricing page.',
         includes: 'Published predefined VM rate with standard networking; separate disks, premium images and traffic excluded.' };
       if (rows.has(name) && JSON.stringify(rows.get(name)) !== JSON.stringify(row)) throw new Error(`Conflicting Google network shape ${name}`);
       rows.set(name, row);
     }
   }
   return [...rows.values()];
+}
+
+// The first accelerator table has no region selector in its rendered HTML.
+// Accept only rows also present in Google's explicitly labeled Iowa table,
+// under the standard USD consumption model. Never evaluate remote scripts.
+function iowaAcceleratorRows(html) {
+  const source = /AF_initDataCallback\(\{key: 'ds:0', hash: '[^']+', data:(\[[\s\S]*?\]), sideChannel: \{\}\}\);/.exec(html);
+  const matches = new Set();
+  if (!source) return matches;
+  const cell = entry => text(entry?.[3]?.[1]?.[1] ?? '');
+  function visit(node) {
+    if (!Array.isArray(node)) return;
+    if (node[2] !== 'Iowa (us-central1)') {
+      for (const sub of node) if (Array.isArray(sub)) visit(sub);
+      return;
+    }
+    const header = node[0]?.[0]?.[0];
+    if (node[3]?.[0] !== 3 || header?.[3]?.[7] !== '7754-699E-0EBF'
+        || header.slice(0, 4).map(cell).join('|') !== 'Machine type|GPU|Components|Price (USD)') return;
+    for (const [columns] of node[1]) {
+      if (hourly(cell(columns[3])) > 0) matches.add(JSON.stringify(columns.slice(0, 4).map(cell)));
+    }
+  }
+  visit(JSON.parse(source[1]));
+  return matches;
+}
+
+// Hardware and bundled local SSD sizes from Google's accelerator machine
+// specifications. Conflicting prices/specifications remain outside the sample.
+const aSeries = {
+  'a2-highgpu': { gpu: 'A100', memory: 40, sizes: [1, 2, 4, 8], cpu: 12, ram: 85 },
+  'a2-megagpu': { gpu: 'A100', memory: 40, sizes: [16], cpu: 6, ram: 85 },
+  'a2-ultragpu': { gpu: 'A100', memory: 80, sizes: [1, 2, 4, 8], cpu: 12, ram: 170, ssd: 375 },
+  'a3-megagpu': { gpu: 'H100', memory: 80, sizes: [8], cpu: 26, ram: 234, ssd: 750 },
+  'a3-highgpu': { gpu: 'H100', memory: 80, sizes: [8], cpu: 26, ram: 234, ssd: 750 },
+  'a3-ultragpu': { gpu: 'H200', memory: 141, sizes: [8], cpu: 28, ram: 369, ssd: 1500 },
+};
+
+export function parseGoogleAcceleratorPrices(html, now) {
+  const verified = iowaAcceleratorRows(html);
+  const result = [];
+  const source = GOOGLE_PRICING_ROOT + 'accelerator-optimized';
+  for (const { region, headers, rows } of tables(html)) {
+    if ((region && region !== 'Iowa (us-central1)') || headers.slice(0, 3).join('|') !== 'Machine type|GPU|Components'
+        || !/^Price \(USD\).*7754-699E-0EBF/.test(headers[3]) || /Spot|CUD|Flex-start/i.test(headers[3])) continue;
+    for (const cells of rows) {
+      const [name, accelerator, components, price] = cells;
+      const [, family, count] = /^(a[23]-\w+)-(\d+)g$/.exec(name) ?? [];
+      const spec = aSeries[family], gpuCount = Number(count);
+      if (!spec?.sizes.includes(gpuCount) || cells.length !== headers.length || accelerator !== 'Nvidia ' + spec.gpu
+          || !verified.has(JSON.stringify(cells.slice(0, 4)))) continue;
+      const parsed = /^GPUs:\s*(\d+) vCPUs:\s*(\d+) Memory:\s*([\d,]+)\s*Gi?B(?: SSD:\s*([\d,]+) GiB)?$/.exec(components);
+      if (!parsed || number(parsed[1]) !== gpuCount || number(parsed[2]) !== spec.cpu * gpuCount
+          || number(parsed[3]) !== spec.ram * gpuCount || (number(parsed[4]) ?? 0) !== (spec.ssd ?? 0) * gpuCount) continue;
+      const vramGiB = spec.memory * gpuCount;
+      result.push({ id: 'gcp:' + name, provider: 'gcp', name, region: REGION, family: name.split('-')[0],
+        vcpus: number(parsed[2]), ramGiB: number(parsed[3]), hourlyUsd: hourly(price), observedAt: now,
+        priceSourceUrl: source, specSourceUrl: GOOGLE_GPU_SPEC_URL, gpuSpecSourceUrl: GOOGLE_GPU_SPEC_URL,
+        ...(spec.ssd ? { storage: parsed[4] + ' GiB local SSD' } : {}),
+        cpuTenancy: 'dedicated-vCPU', acceleratorKind: 'gpu', gpu: 'NVIDIA ' + spec.gpu, gpuCount, vramGiB,
+        gpuSpecificationsStatus: 'sourced', billingKind: 'on-demand', consumptionModelId: '7754-699E-0EBF',
+        vramCapacity: { value: vramGiB, unit: 'GB', basis: 'Google binary GB per GPU times device count', sourceUrl: GOOGLE_GPU_SPEC_URL },
+        priceBasis: 'Rendered whole-machine hourly price cross-checked against the Iowa default USD table in the same page.',
+        includes: 'Predefined GPU machine with bundled local SSD where specified.' });
+    }
+  }
+  return result;
 }
 
 export function composeGoogleMultiGpu(baseRows, gpuHtml, now) {
@@ -77,6 +150,7 @@ export function composeGoogleMultiGpu(baseRows, gpuHtml, now) {
         const name = `${host.name} + ${gpuCount}× ${definition.code}`, vramGiB = gpuCount * definition.capacity;
         rows.push({ id: `gcp:${name}`, provider: 'gcp', name, baseMachineName: host.name, region: REGION,
           family: `n1-${definition.code.toLowerCase()}`, vcpus: host.vcpus, ramGiB: host.ramGiB,
+          ...(host.cpuPlatform ? { cpuPlatform: host.cpuPlatform } : {}),
           cpuTenancy: 'dedicated-vCPU', acceleratorKind: 'gpu', gpu, gpuCount, vramGiB,
           hourlyUsd: host.hourlyUsd + gpuCount * perGpuRate, observedAt,
           priceSourceUrl: GOOGLE_GPU_PRICE_URL, specSourceUrl: GOOGLE_GPU_SPEC_URL,

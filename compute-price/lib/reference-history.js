@@ -143,7 +143,7 @@ export function fitHistoricalSnapshot(snapshot, mapping) {
       gpuModelCount: unique(gpuRows.map(r => r.gpuModelGroup)).length,
       bandwidthRange, extrapolated: extrapolated || outside(HISTORY_REFERENCE.bandwidthPerGpuGBps, bandwidthRange),
       fitDiagnostics: gpuFit?.diagnostics ?? null },
-    coverage: { sourceRecordCount: snapshot.records?.length ?? 0, matchedCount: joined.rows.length,
+    coverage: { sourceRecordCount: (snapshot.records?.length ?? 0) + (snapshot.rejectedHardwareMismatch?.length ?? 0), matchedCount: joined.rows.length,
       rejectedCount: joined.rejected.length + (snapshot.rejectedHardwareMismatch?.length ?? 0),
       rejected: [...joined.rejected, ...(snapshot.rejectedHardwareMismatch ?? []).map(r => ({ id: r.id, name: r.name, reason: 'archive-hardware-mismatch', mismatchFields: r.mismatchFields }))] },
     warnings, rows: joined.rows,

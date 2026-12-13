@@ -6,7 +6,9 @@ standalone snapshots for sharing; regenerate after updating the fitted report.
 import json
 import math
 import os
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 os.environ.setdefault("MPLCONFIGDIR", "/private/tmp/compute-price-matplotlib")
 import matplotlib
@@ -51,9 +53,10 @@ fig = plt.figure(figsize=(12, 10.6))
 gs = fig.add_gridspec(2, 2, left=.085, right=.97, bottom=.19, top=.865, hspace=.48, wspace=.27)
 top = fig.add_subplot(gs[0, :])
 bottom = [fig.add_subplot(gs[1, i]) for i in range(2)]
-fig.suptitle("Different formulas, similar fitted curves", x=.085, y=.975, ha="left", fontsize=22, weight="semibold")
+snapshot = datetime.fromisoformat(report["priceUpdatedAt"]).astimezone(ZoneInfo("America/Los_Angeles"))
+fig.suptitle("How GPU bandwidth relates to rental prices", x=.085, y=.975, ha="left", fontsize=22, weight="bold")
 fig.text(.085, .935, f"{len(rows)} cloud configurations  ·  {report['coverage']['familyCount']} machine families  ·  "
-    f"{report['coverage']['gpuModelCount']} GPU models  ·  Prices {report['priceUpdatedAt'][:10]} UTC", fontsize=10, color=muted)
+    f"{report['coverage']['gpuModelCount']} GPU models  ·  Prices {snapshot:%d %b %Y %Z}", fontsize=10, color=muted)
 
 def style(ax):
     ax.set_xscale("log")
@@ -83,7 +86,8 @@ top.xaxis.set_major_formatter(FuncFormatter(lambda x, _: f"{x:,.0f}"))
 top.yaxis.set_major_locator(FixedLocator([value for value in [.05,.1,.2,.5,1,2,5,10] if top.get_ylim()[0] <= value <= top.get_ylim()[1]]))
 top.yaxis.set_major_formatter(FuncFormatter(lambda y, _: f"${y:g}"))
 top.legend(loc="upper left", frameon=True, facecolor=paper, edgecolor="none", fontsize=9)
-top.text(.99, .05, "Bandwidth exponents: 1.000 and 0.878" if boundaries_zero else "Other inputs fixed at their reference values",
+exponent = variants[1]["fit"]["slopes"][1]
+top.text(.99, .05, f"Bandwidth exponents of 1.000 and {exponent:.3f}" if boundaries_zero else "Other inputs fixed at their reference values",
     transform=top.transAxes, ha="right", fontsize=10, color=ink,
     bbox={"facecolor": paper, "edgecolor": "none", "alpha": .9, "pad": 5})
 
@@ -109,13 +113,15 @@ for i, (ax, variant, points, color, name) in enumerate(zip(bottom, variants, pre
     ax.legend(loc="lower right", frameon=False, fontsize=8.5)
 
 fig.text(.085, .045,
-    f"Top: subtracts an estimated host baseline; points are not separately billed GPU prices. {nonpositive} nonpositive residuals cannot appear on a log axis.\n"
-    f"Bottom: all {len(rows)} VM prices remain included. Each prediction refits both stages without the test machine family. Both panels share identical axes.\n"
-    + ("FP32 and VRAM terms fitted to zero in both full-sample models; the top curves therefore depend only on bandwidth."
-       if boundaries_zero else "Top curves fix FP32 and VRAM at their reference values; observed configurations can differ in these inputs."),
+    f"Panel A subtracts the estimated CPU and RAM cost. The log scale omits {nonpositive} zero or negative differences.\n"
+    f"Panels B and C show all {len(rows)} machines. Each prediction excludes the machine’s family from both stages of the fit.\n"
+    + ("Both equations assigned zero weight to FP32 and video memory on the full sample. The curves depend only on bandwidth."
+       if boundaries_zero else "The curves hold FP32 and video memory at their reference values. Individual machines can have different specifications."),
     fontsize=9.1, color=muted, linespacing=1.6)
 
 output = ROOT / "analysis" / "gpu-model-log-plots"
 for extension in ["png", "svg", "pdf"]:
     fig.savefig(output.with_suffix(f".{extension}"), dpi=190, facecolor=paper)
+svg = output.with_suffix(".svg")
+svg.write_text("\n".join(line.rstrip() for line in svg.read_text().splitlines()) + "\n")
 print(f"Exported {output.name}.png / .svg / .pdf; residual panel {len(positive)}/{len(rows)}; validation panels {[len(p) for p in predictions]}.")

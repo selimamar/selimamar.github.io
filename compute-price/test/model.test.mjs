@@ -156,6 +156,10 @@ test('Azure size variants remain in one holdout family while distinct generation
   assert.equal(family('Standard_D8_v5'), family('Standard_D16_v5'));
   assert.equal(family('Standard_D8s_v5'), family('Standard_D16s_v5'));
   assert.equal(family('Standard_NC24ads_A100_v4'), family('Standard_NC48ads_A100_v4'));
+  assert.equal(family('Standard_E16-4ads_v5'), family('Standard_E32ads_v5'));
+  assert.equal(family('Standard_FX12-6mds_v2'), family('Standard_FX24-12mds_v2'));
+  assert.equal(family('Standard_M128bds_3_v3'), family('Standard_M96bds_2_v3'));
+  assert.notEqual(family('Standard_NC24ads_A100_v4'), family('Standard_NC24ads_A10_v4'));
   assert.notEqual(family('Standard_D8s_v5'), family('Standard_D8s_v6'));
   assert.notEqual(machineFamily({ provider: 'aws', name: 'm6i.large' }), machineFamily({ provider: 'aws', name: 'm7i.large' }));
 });

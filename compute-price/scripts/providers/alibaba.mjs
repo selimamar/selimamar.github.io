@@ -2,6 +2,7 @@
 export const ALIBABA_PRICING_URL = 'https://www.alibabacloud.com/product/ecs/pricing';
 export const ALIBABA_LOADER_URL = 'https://ecsnew.console.aliyun.com/tools/price.do?channel=intl';
 export const ALIBABA_REGION = 'us-east-1 · Virginia';
+const ECS_FIELDS = 'https://www.alibabacloud.com/help/en/ecs/developer-reference/api-ecs-2014-05-26-describeinstancetypes';
 const REGION_ID = 'us-east-1';
 const DATA_URL = /^https:\/\/g\.alicdn\.com\/aliyun\/ecs-price-info-intl\/([\d.]+)\/price\/js_price\/filter_price\/(instanceTypePrice_2|instanceTypeDefinition)\.js$/;
 const DISPLAY_URL = /^https:\/\/g\.alicdn\.com\/aliyun\/www-product-ecs-price\/[\d.]+\/index\.js$/;
@@ -32,12 +33,20 @@ function verifyUnits({ priceSourceUrl, specSourceUrl, displaySourceUrl, displayT
   }
   // These labels are in the English renderer used by the international pricing page.
   // row[6] contains discounted terms, row[8] the list terms; index zero is hourly.
-  for (const marker of ['"common.price.unit.yuan":"USD"',
+  const labels = ['"common.price.unit.yuan":"USD"',
     '"common.column.title.hour":"Pay-as-you-go Hourly Price"',
     '"common.column.title.standardHour":"List Price (Pay-as-you-go)"',
-    '"common.column.title.memory":"MEM (GiB)"', 'e.GPUMemorySize+" GB"',
-    'c=r[6],s=r[8];c[8]=s[0]', 'standardHour:(0,l.formatGlobalPrice)(e[8])']) {
-    if (!displayText?.includes(marker)) throw new Error('Alibaba currency, hourly-rate mapping, or memory-unit declaration changed');
+    '"common.column.title.memory":"MEM (GiB)"', 'e.GPUMemorySize+" GB"'];
+  // The older renderer copied the original hourly price to slot 8. In 1.0.59
+  // originPrice keeps the full array and the English HOUR selector indexes it.
+  const mappings = [
+    ['c=r[6],s=r[8];c[8]=s[0]', 'standardHour:(0,l.formatGlobalPrice)(e[8])'],
+    ['{price:n[6],originPrice:n[8]}', 'en:{HOUR:0,', 'O=function(){return"zh"==ALIYUN_BUY_CONFIG.site?g.zh:g.en}',
+      'var r=e.price,o=e.originPrice,a=O()', 'standardHour:(0,l.formatGlobalPrice)(o[a.HOUR])'],
+  ];
+  const present = markers => markers.every(marker => displayText?.includes(marker));
+  if (!present(labels) || !mappings.some(present)) {
+    throw new Error('Alibaba currency, hourly-rate mapping, or memory-unit declaration changed');
   }
 }
 
@@ -98,12 +107,13 @@ export function parseAlibabaCatalog(priceText, definitionText, context) {
           row.gpuAllocation = fraction ? 'fractional' : 'full';
           row.gpuSpecSourceUrl = specSourceUrl;
           if (positiveDecimal(spec.GPUMemorySize)) {
-            const capacityGB = spec.GPUMemorySize * reportedCount;
-            // The GB label alone does not establish the device's byte convention.
-            // GPUMemorySize already describes the allocated partition; do not multiply it by the physical GPU fraction again.
-            row.vramGiB = capacityGB;
-            row.vramUnit = 'GB';
-            row.vramCapacity = { value: capacityGB, unit: 'GB', byteConvention: 'unspecified', basis: 'Official renderer labels per-device GPUMemorySize in GB; multiplied by reported device count, without further partition scaling.', sourceUrl: specSourceUrl };
+            // DescribeInstanceTypes specifies GiB per GPU even though the UI
+            // abbreviates the label to GB. A partition's value is already split.
+            row.vramGiB = Number(spec.GPUMemorySize) * reportedCount;
+            row.vramUnit = 'GiB';
+            row.vramCapacity = { value: row.vramGiB, unit: 'GiB', displayUnit: 'GB',
+              basis: 'ECS GPUMemorySize in GiB per allocation times GPUAmount. Partitions are counted once.',
+              sourceUrl: specSourceUrl, unitSourceUrl: ECS_FIELDS };
             row.gpuSpecificationsStatus = 'sourced';
           } else row.gpuSpecificationsStatus = 'partial';
         }

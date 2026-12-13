@@ -31,6 +31,7 @@ RAW = "https://raw.githubusercontent.com/" + REPOSITORY
 COMPATIBLE = ("6.3", "6.4", "6.5", "6.6", "6.7")
 LICENSE_URL = "https://creativecommons.org/licenses/by-sa/4.0/"
 CONNECTIONS = threading.local()
+VENDOR_IDS = {"alibaba": "alicloud"}
 
 
 def download(url, timeout):
@@ -138,8 +139,10 @@ def load_specs(path):
     return {(row["provider"], row["name"]): row for row in rows}
 
 
-def import_one(provider, name, commit, cache, specs, retrieved_at):
-    source_path = "data/" + provider + "/" + name + "/geekbench/"
+def import_one(provider, name, commit, cache, specs, retrieved_at, legacy_layout=False):
+    vendor = VENDOR_IDS.get(provider, provider)
+    task = "geekbench" if legacy_layout else "0/geekbench"
+    source_path = f"data/{vendor}/{name}/{task}/"
     base = RAW + "/" + commit + "/" + urllib.parse.quote(source_path, safe="/.")
     meta = json_url(base + "meta.json", cache)
     if meta.get("exit_code") != 0 or meta.get("error_msg"):
@@ -203,7 +206,8 @@ def main():
     parser.add_argument("--catalog", type=pathlib.Path, default=pathlib.Path("data/price-catalog.json"))
     parser.add_argument("--specs", type=pathlib.Path, default=pathlib.Path("data/sparecores-server-specs.json"))
     parser.add_argument("--commit", help="Pinned upstream commit; defaults to current main")
-    parser.add_argument("--providers", nargs="+", default=["aws", "azure", "gcp", "digitalocean"])
+    parser.add_argument("--providers", nargs="+", default=["aws", "azure", "gcp", "alibaba"])
+    parser.add_argument("--legacy-layout", action="store_true", help="Use snapshots with geekbench/ directly under the server")
     parser.add_argument("--workers", type=int, default=24)
     parser.add_argument("--cache-dir", type=pathlib.Path, default=pathlib.Path(tempfile.gettempdir()) / "compute-price-sparecores")
     parser.add_argument("--limit", type=int, help="For import smoke checks only")
@@ -222,10 +226,11 @@ def main():
     specs.update(load_specs(args.catalog))  # Official selected price catalog wins.
     selected, counts, absent = [], {}, []
     for provider in args.providers:
-        if provider not in available:
+        vendor = VENDOR_IDS.get(provider, provider)
+        if vendor not in available:
             absent.append(provider)
             continue
-        tree = json_url(API + "/git/trees/" + available[provider], args.cache_dir)
+        tree = json_url(API + "/git/trees/" + available[vendor], args.cache_dir)
         if tree.get("truncated"):
             raise RuntimeError("Provider server listing truncated; import aborted: " + provider)
         names = [row["path"] for row in tree["tree"] if row["type"] == "tree"]
@@ -238,7 +243,8 @@ def main():
     retrieved_at = datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z")
     records, excluded, errors, rejected = [], collections.Counter(), [], []
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.workers) as executor:
-        jobs = {executor.submit(import_one, p, n, commit, args.cache_dir, specs, retrieved_at): (p, n) for p, n in selected}
+        jobs = {executor.submit(import_one, p, n, commit, args.cache_dir, specs, retrieved_at, args.legacy_layout):
+                (p, n) for p, n in selected}
         for index, future in enumerate(concurrent.futures.as_completed(jobs), 1):
             provider, name = jobs[future]
             try:
@@ -252,6 +258,8 @@ def main():
             if index % 100 == 0 or index == len(jobs):
                 print("Processed", index, "/", len(jobs), "accepted", len(records), "excluded", dict(excluded), flush=True)
     records.sort(key=lambda row: (row["provider"], row["name"]))
+    if errors or not records or (not args.limit and set(args.providers) != {row["provider"] for row in records}):
+        raise RuntimeError(f"Incomplete benchmark import. Check layout, missing providers {absent} and downloads {errors[:3]}")
     result = {
         "schemaVersion": 1,
         "attribution": {
@@ -259,17 +267,18 @@ def main():
             "source": REPO_URL, "sourceCommit": commit,
             "sourceLicenseUrl": REPO_URL + "/blob/" + commit + "/LICENSE",
             "license": "CC-BY-SA-4.0", "licenseUrl": LICENSE_URL,
-            "changes": "Selected AWS, Azure and GCP Linux Geekbench CPU task results; parsed scores, metadata and hardware; joined nominal public catalog specifications; rejected incomplete, failed and mismatched runs. No scores estimated or rescaled.",
+            "changes": "Selected Linux Geekbench CPU results by server API name, joined hardware specifications and rejected incomplete, failed and mismatched runs. The alicloud vendor ID maps to Alibaba Cloud. No scores estimated or rescaled.",
         },
         "methodology": {
             "name": "Original measured Geekbench 6 multicore cloud-VM results",
             "compatibleVersions": list(COMPATIBLE),
             "compatibilitySource": "https://www.geekbench.com/blog/2026/04/geekbench-67/",
             "compatibilitySources": ["https://www.geekbench.com/blog/2026/04/geekbench-67/", "https://www.geekbench.com/blog/2025/01/geekbench-64/"],
-            "selection": "One currently published successful Linux CPU task per provider and exact server API reference, at the pinned repository commit. No extrapolation across VM sizes or processors.",
+            "selection": "One successful Linux CPU task per provider and exact server API reference at the pinned commit. No extrapolation across VM sizes or processors.",
+            "taskPath": "geekbench/" if args.legacy_layout else "0/geekbench/",
             "hardwareVerification": "Thread count must match nominal vCPUs where catalog specs exist. Reported guest memory must be within 15% plus 0.35 GiB below nominal, or at most 5% above. Provider and exact VM API name are the original author's repository path. An AWS model that names an EC2 shape must match; older Xen models are generic. Rows without nominal specifications are retained with nominalSpecsVerified=false and ramGiB=null; exclude these until joined and verified.",
             "scoreVerification": "Positive finite multicore score from original results.json; cross-checked against stdout summary wherever present. AArch64 Preview output may omit the summary. Task must have exit_code=0 and no error.",
-            "limitation": "Historical single runs by Spare Cores, not provider performance guarantees, repeated-trial estimates, sustained-load guarantees or measurements from the selected pricing region. Test software, host CPUs and dates vary. Current Inspector configuration skips Geekbench on hosts above 32 CPUs and sets a container memory limit to 85% of host memory; historical configurations vary. Mismatched CPU topology is excluded rather than scaled. Original task timestamps have no timezone and are preserved without inventing one.",
+            "limitation": "Single historical runs by Spare Cores. Software, hosts, regions and dates vary. Results may differ under sustained load. Runs with mismatched CPU topology are excluded. Original timestamps have no timezone.",
             "testHarnessSource": "https://github.com/SpareCores/sc-inspector/blob/main/inspector/tasks.py",
             "sourceLinks": "Commit-pinned original benchmark-author output. Upstream placeholder Geekbench Browser upload URLs are deliberately not used.",
             "retrievedAt": retrieved_at,

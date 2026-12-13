@@ -2,8 +2,28 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { attachBandwidth } from '../lib/bandwidth.js';
+import { attachFP32 } from '../lib/fp32.js';
 
 const data = JSON.parse(await readFile(new URL('../data/gpu-bandwidth.json', import.meta.url)));
+
+test('H100 SXM and NVL and RTX PRO 4500 server peaks require a documented VM size', async () => {
+  const peaks = JSON.parse(await readFile(new URL('../data/gpu-fp32.json', import.meta.url)));
+  for (const [provider, name, gpu, gbps, fp32] of [
+    ['aws', 'p5.4xlarge', 'NVIDIA H100', 3350, 67],
+    ['azure', 'Standard_NC40ads_H100_v5', 'H100', 3900, 60],
+    ['aws', 'g7.4xlarge', 'NVIDIA RTX PRO 4500', 800, 51],
+    ['gcp', 'a2-highgpu-1g', 'NVIDIA A100', 1600, 19.5],
+    ['gcp', 'a2-ultragpu-4g', 'NVIDIA A100', 1900, 19.5],
+    ['gcp', 'a3-megagpu-8g', 'NVIDIA H100', 3350, 67],
+  ]) {
+    const row = { provider, name, gpu, gpuCount: 1 };
+    assert.equal(attachBandwidth(row, data).bandwidthPerGpuGBps, gbps);
+    assert.equal(attachFP32(row, peaks).fp32PerGpuTflops, fp32);
+    const unknown = { ...row, name: name + '-other' };
+    assert.equal(attachBandwidth(unknown, data), null);
+    assert.equal(attachFP32(unknown, peaks), null);
+  }
+});
 
 test('A100 memory capacity and PCIe/SXM bandwidth remain distinct', () => {
   const gpu = {provider:'aws', gpu:'NVIDIA A100', gpuCount:8};

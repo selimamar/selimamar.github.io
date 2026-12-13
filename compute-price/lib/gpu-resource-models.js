@@ -1,7 +1,7 @@
 // Prespecified GPU resource models. Both minimize the same whole-VM log loss;
 // neither sees held-out prices when estimating its CPU baseline or GPU terms.
 import { EXPERIMENT_VERSION, buildExperimentDataset, eligibleRows, experimentFolds, validationMetrics, experimentQuality, GPU_EXPERIMENTS, validateExperiment } from './experiments.js';
-import { fitPowerLaw, predictPrice } from './model.js';
+import { failedProviderIds, fitPowerLaw, predictPrice } from './model.js';
 import { attachBandwidth } from './bandwidth.js';
 
 export const GPU_RESOURCE_MODEL_VERSION = '1.1.0';
@@ -26,7 +26,7 @@ const dot = (a, b) => a.reduce((sum, value, i) => sum + value * b[i], 0);
 const compactCpuFit = fit => fit ? ({ A: fit.A, logA: fit.logA, slopes: fit.slopes, keys: fit.keys, reference: fit.reference, maxVif: fit.maxVif }) : null;
 
 export function resourceDataSignature(catalog, cpuSources, gpuModels, fp32Dataset, bandwidthDataset) {
-  const source = JSON.stringify([GPU_RESOURCE_MODEL_VERSION, EXPERIMENT_VERSION, catalog.updatedAt, catalog.instances,
+  const source = JSON.stringify([GPU_RESOURCE_MODEL_VERSION, EXPERIMENT_VERSION, catalog.updatedAt, failedProviderIds(catalog), catalog.instances,
     cpuSources.map(source => source?.records), gpuModels, fp32Dataset, bandwidthDataset]);
   let hash = 2166136261;
   for (let i = 0; i < source.length; i++) hash = Math.imul(hash ^ source.charCodeAt(i), 16777619);
@@ -227,7 +227,7 @@ export function validateGpuResourceModel(cpuRows, rows, kind, { groupKey = 'mode
   const method = groupKey === 'gpuModelGroup' ? 'Leave one entire GPU hardware model out across providers. The CPU baseline also excludes every host machine family represented in the test set.'
     : 'Leave one entire provider × machine family out. The CPU baseline excludes the same held-out host families.';
   return { ...validationMetrics(predictions, rows, unique(rows.map(row => row[groupKey])).length, skippedGroups, method),
-    selectionNote: 'Fixed prespecified model; no hyperparameters or winner were selected using held-out prices.', failedFolds, foldFits };
+    selectionNote: 'Each fold evaluates a fixed equation. These comparisons informed the displayed equation choice, so the errors do not independently validate that choice.', failedFolds, foldFits };
 }
 
 function trainingMetrics(fit, rows) {
@@ -278,7 +278,7 @@ export function fitSingleGpuResourceComparison(cpu, gpu) {
     note: 'Bandwidth-only and VRAM-only linear and power-law formulas are each refitted on the identical complete cohort, using the same CPU Geekbench/RAM baseline, full-VM log-price loss with equal machine-family weights, and held-out families or GPU hardware models. GPU count is applied once. This is a direct comparison of fixed single-resource models, not a reinterpretation of the earlier three-resource validation.' };
 }
 
-export function fitGpuResourceExperiments(catalog, cpuSources, gpuModels, fp32Dataset, bandwidthDataset, { now = Date.now() } = {}) {
+export function fitGpuResourceExperiments(catalog, cpuSources, gpuModels, fp32Dataset, bandwidthDataset, { now = Date.now(), generatedAt = new Date(now).toISOString() } = {}) {
   const { cpu, gpu, coverage } = buildGpuResourceDataset(catalog, cpuSources, gpuModels, fp32Dataset, bandwidthDataset, { now });
   const variants = GPU_RESOURCE_MODELS.map(model => {
     const outcome = fitGpuResourceModel(cpu, gpu, model.kind);
@@ -320,7 +320,7 @@ export function fitGpuResourceExperiments(catalog, cpuSources, gpuModels, fp32Da
   const baselineComparison = { label: 'Previous joint RAM × CPU Geekbench × VRAM × FP32 power law', sampleCount: gpu.length,
     familyCount: coverage.familyCount, fit: compactCpuFit(baselineFit), validation: validateExperiment(gpu, baselineSpec, 'gpu'),
     note: 'Refitted and tested on the identical complete cohort and family boundaries. Both the function and fitting objective differ from the new models, so this is not an isolated test of memory bandwidth.' };
-  return { resourceModelVersion: GPU_RESOURCE_MODEL_VERSION, generatedAt: new Date(now).toISOString(), priceUpdatedAt: catalog.updatedAt,
+  return { resourceModelVersion: GPU_RESOURCE_MODEL_VERSION, generatedAt, priceUpdatedAt: catalog.updatedAt,
     sourceDataSignature: resourceDataSignature(catalog, cpuSources, gpuModels, fp32Dataset, bandwidthDataset), coverage,
     commonTestedCount: sharedRows.length, commonGpuModelTestedCount: sharedGpuRows.length, variants, baselineComparison,
     singleResourceComparison: fitSingleGpuResourceComparison(cpu, gpu),

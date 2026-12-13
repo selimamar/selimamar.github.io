@@ -15,7 +15,8 @@ import { REFERENCE_MACHINE } from './lib/reference-machine.js';
 const $ = selector => document.querySelector(selector);
 const catalogUrl = document.querySelector('[data-compute-app]')?.dataset.catalogUrl ?? '/api/catalog';
 const staticPublication = !!document.querySelector('[data-compute-app]');
-const date = value => new Date(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+const priceTimeZone = 'America/Los_Angeles';
+const date = value => new Date(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: priceTimeZone, hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
 let catalog, report, resourceReport, dataset, savedFallback = false;
 let referenceHistory;
 let refreshStatus;
@@ -90,7 +91,7 @@ function renderModel() {
 function renderContext() {
   const stale = Date.now() - Date.parse(catalog.updatedAt) > 36 * 3600000;
   const failures = catalog.providers.filter(p => p.status !== 'fresh');
-  $('#snapshot-status').textContent = `${savedFallback ? 'Saved model' : stale ? 'Saved prices' : 'Prices checked'} · ${date(report.priceUpdatedAt)} UTC`;
+  $('#snapshot-status').textContent = `${savedFallback ? 'Saved model' : stale ? 'Saved prices' : 'Prices checked'} · ${date(report.priceUpdatedAt)} · ${catalog.instances.length.toLocaleString('en-US')} configurations across ${catalog.providers.length} providers`;
   const notices = [];
   if (stale) notices.push('Showing a dated snapshot. New prices are not yet available.');
   if (savedFallback && !stale) notices.push('Live prices are unavailable. Showing the saved snapshot.');
@@ -187,7 +188,7 @@ function downloadCsv(sourceRows, label) {
   const quote=v=>`"${String(v??'').replace(/^[=+@-]/,"'$&").replace(/"/g,'""')}"`;
   const rows=sourceRows.map(row=>[row.provider,row.name,row.region,row.vcpus,row.ramGiB,row.ramUnit??'GiB',row.vramGiB,row.vramGiB?(row.vramUnit??'GiB'):'',row.gpuCount,row.gpu,row.cpuScore,row.gpuScore,row.gpuFp32Tflops,row.fp32PerGpuTflops,row.fp32HardwareVariant,row.fp32SourceUrls?.join(' | ')??row.fp32SourceUrl,typeof row.fp32Provenance==='object'?JSON.stringify(row.fp32Provenance):row.fp32Provenance,row.bandwidthPerGpuGBps,row.bandwidthSourceUrls?.join(' | '),row.bandwidthProvenance?JSON.stringify(row.bandwidthProvenance):null,row.hourlyUsd,matchedRows.get(row.id)?.heldOutPrice,resourcePredictions.get(row.id)?.['gpu-bandwidth-linear'],resourcePredictions.get(row.id)?.['gpu-resource-additive'],resourcePredictions.get(row.id)?.['gpu-resource-multiplicative'],row.observedAt,row.priceSourceUrl,row.cpuBenchmarks?.map(b=>b.url).join(' | '),row.gpuBenchmark?.url,row.cpuBenchmarks?.some(b=>b.sourceType==='sparecores-original-measured-output')?'Adapted from Spare Cores; CC BY-SA 4.0; https://creativecommons.org/licenses/by-sa/4.0/':'']);
   const link=document.createElement('a'), objectUrl=URL.createObjectURL(new Blob([[fields,...rows].map(r=>r.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
-  link.href=objectUrl;link.download=`compute-price-${label}-${report.priceUpdatedAt.slice(0,10)}.csv`;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(objectUrl),1000);
+  link.href=objectUrl;link.download=`compute-price-${label}-${new Date(report.priceUpdatedAt).toLocaleDateString('sv-SE', { timeZone: priceTimeZone })}.csv`;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(objectUrl),1000);
 }
 $('#download-csv').addEventListener('click', () => { if (dataset && report) downloadCsv(dataset.annotated, 'catalog'); });
 $('#download-fit-csv').addEventListener('click', () => { if (report && visibleFitRows.length) downloadCsv(visibleFitRows, `${selectedModel}-fit`); });

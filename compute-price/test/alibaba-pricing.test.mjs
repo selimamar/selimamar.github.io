@@ -47,6 +47,18 @@ test('list-rate extraction ignores discounted rates, subscription totals, Window
   assert.throws(() => parse(encode(data)), /Virginia Linux/);
 });
 
+test('the English originPrice renderer must still select column 8 and the hourly index', () => {
+  const display = displayText.split('c=r[6]')[0] + [
+    '{price:n[6],originPrice:n[8]}', 'en:{HOUR:0,MONTH:1}', 'O=function(){return"zh"==ALIYUN_BUY_CONFIG.site?g.zh:g.en}',
+    'var r=e.price,o=e.originPrice,a=O()', 'standardHour:(0,l.formatGlobalPrice)(o[a.HOUR])',
+  ].join('\n');
+  const parseWith = text => parse(prices, definitions, { displayText: text });
+  assert.deepEqual(parseWith(display), parse());
+  for (const [from, to] of [['originPrice:n[8]', 'originPrice:n[6]'], ['HOUR:0', 'HOUR:1'], ['o[a.HOUR]', 'r[a.HOUR]']]) {
+    assert.throws(() => parseWith(display.replace(from, to)), /hourly-rate mapping/);
+  }
+});
+
 test('USD, hourly and memory-unit declarations must remain verified', () => {
   assert.throws(() => parse(prices, definitions, { displayText: displayText.replace('"USD"', '"CNY"') }), /currency/);
   assert.throws(() => parse(prices, definitions, { displayText: displayText.replace('Pay-as-you-go Hourly Price', 'Monthly Price') }), /hourly/);
@@ -54,12 +66,13 @@ test('USD, hourly and memory-unit declarations must remain verified', () => {
   assert.throws(() => parse(prices, definitions, { displayText: displayText.replace('MEM (GiB)', 'MEM (GB)') }), /memory-unit/);
 });
 
-test('GPU model, device count and per-device nominal GB are preserved without treating partitions as full GPUs', () => {
+test('ECS API GiB take precedence over the abbreviated GB display label and partitions count once', () => {
   const rows = parse(), t4 = rows.find(row => row.name === 'ecs.gn6i-c4g1.xlarge');
   assert.equal(t4.gpu, 'NVIDIA T4'); assert.equal(t4.gpuCount, 1); assert.equal(t4.gpuAllocation, 'full');
-  assert.equal(t4.vramCapacity.value, 16); assert.equal(t4.vramCapacity.unit, 'GB');
-  assert.equal(t4.vramGiB, 16); assert.equal(t4.vramUnit, 'GB');
-  assert.equal(t4.vramCapacity.byteConvention, 'unspecified');
+  assert.equal(t4.vramCapacity.value, 16); assert.equal(t4.vramCapacity.unit, 'GiB');
+  assert.equal(t4.vramGiB, 16); assert.equal(t4.vramUnit, 'GiB');
+  assert.equal(t4.vramCapacity.displayUnit, 'GB');
+  assert.match(t4.vramCapacity.unitSourceUrl, /describeinstancetypes$/);
   const two = rows.find(row => row.name === 'ecs.gn7i-2x.8xlarge');
   assert.equal(two.gpuCount, 2); assert.equal(two.vramCapacity.value, 48);
   const part = rows.find(row => row.name === 'ecs.sgn7i-vws-m2s.xlarge');

@@ -1,38 +1,57 @@
-# Compute Price
+# The price of compute
 
-A single-page public cloud price reference. It fits simple power laws to whole-machine hourly prices, compares FP32 throughput with Geekbench, and tests whether omitting scarce metrics improves useful data coverage and prediction. The page displays a fitted reference-machine price, the benchmark-based CPU equation or linear GPU memory-bandwidth equation, variable definitions and a held-out price-prediction plot. A Data tab lists the exact fitting samples and individual machine prices. A linked one-page PDF explains the published models in plain language; source data, saved models and comparisons remain downloadable. All GPU comparisons and the vCPU CPU model remain saved alternatives.
+The project estimates the hourly cost of renting a whole Linux machine. The CPU reference uses RAM and measured multi-core performance. The GPU reference adds a term for device count and memory bandwidth. Both are model estimates for a fixed set of resources.
 
-## Run and reproduce
+Start with the [one-page methodology](output/pdf/compute-price-methodology.pdf) and the [December 12, 2026 update](analysis/update-2026-12-12.md). The [November review](analysis/audit-2026-11-13.md) describes the previous sample. The [Modal rates](analysis/modal-rates-2026-12-12.json) are a separate, dated comparison of serverless resource charges.
 
-For the integrated personal website, run Hugo from the parent repository. The native `/compute-price/` page shares its styling and uses static JSON assets, so it works on GitHub Pages. The parent Pages workflow runs `scripts/refresh-for-hugo.mjs` daily at 07:23 UTC. This stages the complete refresh, validates the price/model signatures and held-out coverage, regenerates the PDF, and retains the previous complete publication on failure. See the parent README for upload and local-refresh instructions. The original standalone preview and Worker remain optional alternatives.
+| Question | Report | Results |
+|---|---|---|
+| How well does measured CPU performance predict price? | [CPU analysis and other input choices](analysis/experiments-report.md) | [Experiments](data/experiments.json) |
+| How sensitive is the GPU estimate to the sample and equation? | [GPU comparisons](analysis/gpu-resource-report.md) | [Resource models](data/gpu-resource-experiments.json) |
+| Where do the estimates miss? | [Errors by provider](analysis/residual-report.md) | [Residuals](data/residual-diagnostics.json) |
+| How did the AWS estimates change? | [Historical prices](analysis/reference-history-report.md) | [Dated fits](data/reference-history.json) |
+| What did the earlier single-GPU comparison show? | [Legacy analysis](analysis/model-report.md) | [Earlier model](data/model.json) |
 
-Requires Node.js 22 or newer. No cloud credentials or paid machines are needed.
+## Reproduce the saved snapshot offline
+
+Run these commands from `compute-price/` with Node 22 or newer and Python 3.12 or newer. The PDF requires the ReportLab version in `requirements-methodology.txt`. Set `PYTHON` if that interpreter is not `python3`. The checks use only Node and the Python standard library.
 
 ```sh
-npm install
-npm run refresh
-npm run dev
+node scripts/refresh-for-hugo.mjs --refit
+node scripts/refresh-for-hugo.mjs --validate
+node --test test/*.test.mjs
+python3 test/test_snapshot.py
 ```
 
-Open <http://localhost:4173>. The local preview serves saved data. Refresh fetches public prices and regenerates both the historical benchmark model and the current feature experiments.
+The first command (`npm run refit`) stages the fits, reports, history, residuals and PDF, then replaces only derived files after validation. It leaves the price catalog, benchmark files and refresh status untouched. It never calls the price updater. The remaining commands check the saved outputs. The Python checks independently recompute the displayed predictions with a different least-squares solver and a one-dimensional search for the bandwidth coefficient.
+
+The file-based fits use the catalog timestamp for the 36-hour eligibility window. A later analysis date is recorded separately in `generatedAt`. Prices observed in the future, rates outside their effective dates and observations from failed providers stay out of the fits. The full catalog keeps retained prices with their observation dates.
+
+To regenerate just the PDF, run `python3 scripts/create-methodology-pdf.py`. For just the model outputs and reports, use `npm run fit`. For a standalone preview of the saved data, run `node dev/server.mjs` and open <http://localhost:4173>.
+
+## Refresh with new prices
+
+The command `node scripts/refresh-for-hugo.mjs` **without flags** fetches public prices, then fits and validates the complete snapshot. This is the parent site's daily refresh path. A targeted update uses `node scripts/update-prices.mjs --provider=gcp,alibaba,oracle,ibm` followed by `npm run refit`. Benchmarks are curated separately. For the integrated Hugo page, see the [parent project](../README.md).
+
+### Update benchmark evidence separately
+
+The December review used the following public Spare Cores snapshots. Run these steps in a local copy to review the changes before replacing saved data. For a later refresh, choose new full commit IDs from the [hardware repository](https://github.com/SpareCores/sc-data-dumps) and [Inspector results](https://github.com/SpareCores/sc-inspector-data).
 
 ```sh
-npm run experiments
-npm test
-npm run build
+python3 scripts/import-server-specs.py --commit d67ac7256b9096c1ae88cfb9f544e3f23cff0511
+node scripts/update-prices.mjs
+python3 scripts/import-sparecores.py --commit 7e15497903882cda0aee97472b9a380a573683fb
+node scripts/refresh-for-hugo.mjs
 ```
 
-The current reproducible experiment output is `data/experiments.json`, with a readable report in `analysis/experiments-report.md`. The previous Geekbench/additive-model calculation remains reproducible in `data/model.json` and `analysis/model-report.md`; it is a historical-method comparison, not the current feature-selection procedure.
+The first price check gives the importer current nominal hardware for the region. The final refresh attaches the new evidence and refits the models. Repeating these steps fetches live rates. Use the offline commands above to reproduce the saved prices. Inspector supplies one run per API name under `0/geekbench/`. Use `--legacy-layout` for snapshots with the older `geekbench/` path. Alibaba Cloud uses the upstream vendor ID `alicloud`. The [ECS field definition](https://www.alibabacloud.com/help/en/ecs/developer-reference/api-ecs-2014-05-26-describeinstancetypes) specifies GiB per GPU for `GPUMemorySize`.
 
-For a targeted price refresh, use `node scripts/update-prices.mjs --provider=gcp,alibaba,oracle,ibm`, then `npm run fit`. Model eligibility requires prices no older than 36 hours. Saved models retain their original dates.
+## Displayed equations
 
-## What is fitted
+- **CPU host** · `H = A × (RAM / 16)^a × (Geekbench / 5,000)^b`. Ordinary least squares on natural logs gives each eligible CPU configuration equal weight. The fitted price describes a geometric center.
+- **GPU machine** · `P = H + n × k × B`. With the CPU fit fixed, choose a nonnegative k to minimize squared log errors of total machine prices. Each provider-specific GPU family has equal weight. B is memory bandwidth in decimal GB/s per GPU, and n is the number of full devices.
 
-Every candidate predicts the complete published machine rental in USD/hour:
-
-`P = A × (resource₁ / reference₁)^exponent₁ × …`
-
-The reference values make coefficients readable; the reference machine need not be a purchasable configuration. Fits use ordinary least squares on natural logarithms. Their predictions represent geometric central tendencies. Exponents are conditional associations, not causal component prices. Correlated resources, included storage/networking, hardware generations and provider differences can make exponents unstable or negative.
+Both prices are in USD per hour. Correlated specifications, storage, network capacity, hardware generation and provider pricing policies can affect the coefficients. The fitted contributions should not be read as separately billed charges.
 
 CPU candidates use combinations of system RAM, measured Geekbench CPU score and vCPU count. GPU candidates add or replace Geekbench GPU score with FP32 throughput, or omit benchmark and memory variables. A vCPU count describes allocated capacity, not the speed of an individual CPU. Each variant uses only the resources explicitly listed in its equation; removing one requirement can admit more real observations, without inventing the missing value.
 
@@ -45,7 +64,7 @@ The report separates two questions:
 1. **Same machines, different inputs:** candidates are refitted and validated on the same eligible configurations and holdout boundaries. These comparisons isolate the effect of adding FP32, replacing a score or dropping an input. If a fit cannot predict a held-out group, missing coverage is reported; common-prediction comparisons use the intersection.
 2. **Broader coverage:** every candidate is also evaluated on its full eligible sample. Its configuration count and family count accompany its error. Errors from different cohorts do not establish that one metric improved the same underlying prediction task.
 
-The displayed CPU model is fixed to **RAM + measured CPU Geekbench**, as a performance-based reference. It uses fixed-equation family holdouts, with no variable selection. The broader vCPU capacity model remains saved in `cpu.selected`, with its original equation, predictions and nested validation; its comparison remains in the saved reports and downloads. The displayed Geekbench model is stored in `cpu.displayed`; its equation, plot and exported CPU predictions use that model’s rows and validation.
+The displayed CPU model is fixed to **RAM + measured CPU Geekbench**, as a performance-based reference. It uses fixed-equation family holdouts, with no variable selection. The broader vCPU capacity model remains saved in `cpu.selected`, with its fitted equation, predictions and nested validation; its comparison remains in the saved reports and downloads. The displayed Geekbench model is stored in `cpu.displayed`; its equation, plot and exported CPU predictions use that model’s rows and validation.
 
 The saved broad CPU and historical GPU selection pools each use a shared eligible cohort. Selection minimizes held-out squared log-price error with equal weight per machine family. Their validation nests feature selection inside the training data: an outer held-out family never determines which feature set predicts it. Related sizes stay together in a provider × machine family; composed Google N1 GPU configurations stay in the N1 family. Provider and GPU-model holdouts, where available, probe harder transfers and are reported separately.
 
@@ -63,7 +82,13 @@ Geekbench CPU data require a compatible Linux Geekbench 6.1–6.7 run without SM
 
 Spare Cores-derived CPU benchmarks and hardware metadata are adapted under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Creator, pinned source commit, license and changes remain in the data. Source runs are from [Spare Cores Inspector](https://github.com/SpareCores/sc-inspector-data); direct score links are retained. Geekbench is a trademark of Primate Labs; there is no affiliation or endorsement. Hardware/benchmark regions and historical test conditions may differ from the priced region.
 
-## Daily updates and publication
+## Model validation and data identifiers
+
+The displayed CPU check uses five groups of whole provider-specific families. The GPU check withholds each family in turn and also removes the corresponding CPU hosts from training. Azure family names omit size, constrained vCPU counts and numeric memory suffixes while preserving accelerator and generation labels. The Data tab and reports use normalized configuration identifiers so Azure's `Standard_` prefix and case differences do not break joins.
+
+Mean absolute percentage error averages the absolute price difference divided by listed price across test configurations. The equal-family version averages the family means. For matched comparisons, the experiment report flags misses by a factor of ten or more when the corresponding training fit also has a variance inflation factor above ten. These are descriptive warnings. The predictions stay in the error calculation.
+
+## Optional standalone Worker
 
 The Worker serves `/api/catalog` for the current catalog and `/api/prices` for a small legacy AWS/Azure basket. A new UTC day triggers public price refreshes; failed providers retry after an hour. Last successful rows retain their real observation timestamps. The browser applies the same experiment code to newly refreshed prices. It never turns a failed source into a fresh observation.
 
@@ -71,7 +96,7 @@ The production Worker also exposes a scheduled handler. The host must support th
 
 `npm run build` produces static files and a self-contained Worker in `dist/`. The parent academic site is independent and is not modified.
 
-**Publication status:** hosting is disabled for this workspace, so no public deployment or hosted daily schedule has been activated. `wrangler.jsonc` requests a daily run at 06:17 UTC after a successful authenticated deployment. Static-only hosting needs `npm run refresh` and republication every day; static files alone cannot collect new prices.
+The optional Worker configuration requests a daily refresh at 06:17 UTC. Its runtime and storage are separate from the parent site's scheduled workflow. A static build alone cannot collect prices.
 
 ## Public sources
 
@@ -111,35 +136,25 @@ The GPU resource report also compares genuinely bandwidth-only and VRAM-only GPU
 
 Every holdout refits the reduced model itself. Its errors can differ from a three-input model whose full-sample fit happened to put two coefficients at zero, since that three-input model can use those predictors in validation folds. Results, full fit parameters and matched family/GPU-model holdouts are saved under `singleResourceComparison` in `data/gpu-resource-experiments.json`. They are exploratory comparisons, not independent validation of choosing a winner after seeing the errors.
 
-## Displayed linear GPU model and saved archive
+## Saved versions and exports
 
-The GPU equation, validation scatter and exported estimate all use `gpu-bandwidth-linear`. Its equation is `P = H + n k B`, retaining the benchmark CPU/RAM baseline `H`; `B` is sourced bandwidth in GB/s **per GPU** and `n` is whole GPU count. The saved coefficient is approximately 0.00171247 USD/hour per GB/s, with 22.3% family-held-out mean absolute percentage error and 25.3% error when whole GPU models are withheld. The page reads these values from the active report rather than hard-coding them.
-
-The methodology PDF gives a short explanation of the bandwidth model and its relationship to VRAM. Detailed correlations and alternative-fit results remain in the saved datasets and reports. Correlation alone does not establish that VRAM is unnecessary in every dataset. The selected fit deliberately retains the same 82-row complete cohort as the comparisons rather than silently changing its sample.
+The bandwidth reference uses the complete comparison sample, which also requires FP32 and nominal VRAM to keep the machines identical across equations. The GPU model download retains all six variants. The reports distinguish out-of-sample errors for fixed equations from the separate model selection experiments.
 
 All earlier fits, input data, reports, plots and reproduction code are preserved in `analysis/saved-models/2026-09-29-bandwidth-selection/`, with a SHA-256 manifest. Normal refreshes update the active data files without overwriting this dated archive. The active model download retains all resource variants and their predictions; the GPU page renders only the selected linear equation.
-
-## Minimal page and methodology PDF
-
-The main page contains CPU/GPU model tabs with reference prices, equations, definitions and one listed-versus-predicted plot. Each plot uses held-out whole-family predictions. The PDF gives a simple explanation of the published models; detailed comparisons remain in the saved reports and downloads. The Data tab lists the exact displayed-model fitting rows, with provider/search filters, price sorting, public price sources and held-out estimates. A filtered sample CSV is available there; the complete catalog CSV and saved-model JSON downloads remain in the footer.
-
-The header's **Methodology** link opens `output/pdf/compute-price-methodology.pdf` in a new tab. This compact one-page document covers only the actual fitting samples, the two published equations, a plain-language explanation of fitting and prediction checks, reference prices, historical reconstruction, updates, limitations and sources. Each document is dated to its price snapshot and regenerated with the daily GitHub refresh.
-
-To regenerate from the saved model outputs, run `python scripts/create-methodology-pdf.py` in a Python environment with ReportLab installed, then render and check the resulting single page. `npm run build` packages this PDF unchanged for static hosting and embeds its binary content in the Worker; it does not require Python. The local preview serves the same PDF path with `application/pdf`.
 
 ## Reference machines and fit data
 
 The CPU reference is the base **2026 Mac mini M6**: 16 GB unified memory and a Geekbench 6 multi-core score of **20,525**. Apple [specifications](https://www.apple.com/mac-mini/specs/) identify the base 16 GB / 256 GB configuration; the [Geekbench 6.7.1 result](https://browser.geekbench.com/v6/cpu/19234603) is one published run of that configuration, not an aggregate. The GPU reference keeps this CPU/RAM baseline and adds **one NVIDIA H100 SXM**, whose [manufacturer specifications](https://www.nvidia.com/en-us/data-center/h100/) list **80 GB HBM3** and **3.35 TB/s = 3,350 GB/s** on-device memory bandwidth. PCIe and NVL variants have different bandwidths and are not substituted. VRAM capacity is descriptive; only bandwidth enters the GPU contribution. `data/reference-machine.json` preserves specifications, sources and benchmark metadata, and `lib/reference-machine.js` supplies the reference to both cards and the history pipeline. Nominal 16 GB DRAM is represented as 16 GiB in the RAM model.
 
-These are estimated cloud costs at that resource level, not Mac rental quotes or guaranteed application-performance equivalents. The combined GPU reference is a hypothetical resource basket, not an actual Mac-with-H100 configuration. Both prices use the active fitted parameters without changing equation normalization or refitting the data. The GPU card includes CPU/RAM host cost and the bandwidth-based GPU contribution; no GPU Geekbench score enters this equation. The CPU target is a macOS result on SME-capable hardware while the training sample uses Linux results without SME. The current GPU fitting sample spans 192–1,935 GB/s, so 3,350 GB/s is an extrapolated target; the card labels it accordingly. Marginal input ranges do not establish support for the joint 16 GB / 20,525-score / single-H100 configuration. These proxy and extrapolation limits are recorded with the reference and in the methodology PDF. Earlier reference-history results remain preserved in `analysis/saved-models/2026-10-01-before-mac-mini-reference/` and `analysis/saved-models/2026-10-02-before-h100-reference/`.
+These are estimated cloud costs at that resource level, not Mac rental quotes or guaranteed application-performance equivalents. The combined GPU reference is a hypothetical resource basket, not an actual Mac-with-H100 configuration. Both prices use the active fitted parameters without changing equation normalization or refitting the data. The GPU card includes CPU/RAM host cost and the bandwidth-based GPU contribution; no GPU Geekbench score enters this equation. The CPU target is a macOS result on SME-capable hardware while the training sample uses Linux results without SME. In the November 13 snapshot, per-device bandwidth spans 192 to 1,935 GB/s and the highest CPU score at 16 GiB or less is 13,985. Both reference estimates therefore extrapolate. These proxy and extrapolation limits are recorded with the reference and in the methodology PDF. Earlier reference-history results remain preserved in `analysis/saved-models/2026-10-01-before-mac-mini-reference/` and `analysis/saved-models/2026-10-02-before-h100-reference/`.
 
 The Data tab is shareable with `?model=cpu&view=data` or `?model=gpu&view=data`. Its rows come from `cpu.displayed.rows` or the active bandwidth comparison cohort, never from the full catalog or a historical model. The CPU sample also supplies the GPU host baseline. The GPU estimates use the restricted `gpu-bandwidth-linear` family holdouts. Source metadata is joined by configuration ID.
 
 ## Historical reference prices
 
-Both model tabs include a 2016–2026 history chart for the same reference machines. This is an **AWS-only historical reconstruction**, separate from today's multi-provider reference price. Each estimate refits the CPU power law and the GPU bandwidth equation to an actual dated AWS US East (N. Virginia) Linux on-demand catalog. CPU fitting uses ordinary least squares in log space; the nonnegative GPU bandwidth coefficient minimizes whole-machine squared log error with equal weight per GPU family. Prices are nominal USD/hour, without inflation adjustment.
+Both model tabs show a rolling ten-year chart. The saved history begins in October 2016. This is an **AWS-only historical reconstruction**, separate from today's multi-provider reference price. Each estimate refits the CPU power law and the GPU bandwidth equation to an actual dated AWS US East (N. Virginia) Linux on-demand catalog. CPU fitting uses ordinary least squares in log space; the nonnegative GPU bandwidth coefficient minimizes whole-machine squared log error with equal weight per GPU family. Prices are nominal USD/hour, without inflation adjustment.
 
-The ten annual archives span October 2016 through September 2025; the 2026 point uses the current AWS catalog, fitted separately from the headline model. Dates are the archives' actual publication dates, which sometimes follow the nominal version window. Lines connect dated estimates, not observed daily values. The early GPU sample has only two configurations in one family. Historical fitting diagnostics are in-sample, with no claim of held-out predictive accuracy.
+The ten annual archives span October 2016 through September 2025; the later observations use dated AWS catalogs fitted separately from the headline model. Dates are the archives' actual publication dates, which sometimes follow the nominal version window. Lines connect dated estimates, not observed daily values. The early GPU sample has only two configurations in one family. Historical fitting diagnostics are in-sample, with no claim of held-out predictive accuracy.
 
 Later exact-VM Geekbench 6 measurements are frozen hardware descriptors for this reconstruction; Geekbench 6 itself was released in February 2023. Matching requires the same instance name, nominal RAM and vCPU count. Historical prices never come from present-day quotes. The mapping favors hardware with surviving benchmark coverage, and changing sample composition can move the index. The same Mac mini CPU / H100 bandwidth resource basket is applied across all dates; this does not describe historical Mac mini generations or pre-launch H100 rental prices. Early samples require extrapolation in CPU score and GPU bandwidth. Marginal range flags do not establish support for the joint configuration. When the reference changes, saved daily observations are reevaluated with their own saved coefficients, preserving their dates, source prices and fits.
 

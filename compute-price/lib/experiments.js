@@ -1,9 +1,9 @@
 // Reproducible, prespecified feature ablations. Validation holds complete machine
 // families together; the primary feature choice is repeated inside each holdout.
-import { buildModelDataset, fitPowerLaw, predictPrice, rSquared, quantile } from './model.js';
+import { buildModelDataset, failedProviderIds, fitPowerLaw, predictPrice, rSquared, quantile } from './model.js';
 import { attachFP32 } from './fp32.js';
 
-export const EXPERIMENT_VERSION = '1.2.0';
+export const EXPERIMENT_VERSION = '1.3.0';
 const positive = x => Number.isFinite(x) && x > 0;
 const mean = xs => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
 const unique = xs => [...new Set(xs)];
@@ -40,7 +40,7 @@ function hash(value) {
 }
 export function experimentDataSignature(catalog, cpuSources, gpuModels, fp32Dataset) {
   // Hash all fitting inputs, including provider timestamps and benchmark changes.
-  return hash(JSON.stringify([EXPERIMENT_VERSION, catalog.updatedAt, catalog.instances,
+  return hash(JSON.stringify([EXPERIMENT_VERSION, catalog.updatedAt, failedProviderIds(catalog), catalog.instances,
     cpuSources.map(source => source?.records), gpuModels, fp32Dataset]));
 }
 function knownMemory(row, key) {
@@ -65,11 +65,9 @@ function sharedCpu(row) {
     || row.provider === 'gcp' && /^e2-(micro|small|medium)$/.test(row.name);
 }
 export function buildExperimentDataset(catalog, cpuSources, gpuModels, fp32Dataset, { now = Date.now() } = {}) {
-  const annotated = buildModelDataset(catalog, cpuSources, gpuModels, { now }).annotated;
-  const cpu = [], gpu = [], excluded = { stale: 0, sharedCpu: 0, otherAccelerator: 0, fractionalOrUnknownGpu: 0 };
-  for (const original of annotated) {
-    const time = Date.parse(original.observedAt);
-    if (!Number.isFinite(time) || now - time > 36 * 3600000) { excluded.stale++; continue; }
+  const { annotated, priced } = buildModelDataset(catalog, cpuSources, gpuModels, { now });
+  const cpu = [], gpu = [], excluded = { stale: annotated.length - priced.length, sharedCpu: 0, otherAccelerator: 0, fractionalOrUnknownGpu: 0 };
+  for (const original of priced) {
     const row = { ...original, ramGiB: knownMemory(original, 'ramGiB'), vramGiB: knownMemory(original, 'vramGiB') };
     const accelerated = row.acceleratorKind || row.gpu || positive(original.vramGiB);
     if (!accelerated) {
@@ -121,8 +119,8 @@ function compactFit(result) {
 }
 export function validationMetrics(predictions, rows, groups, skippedGroups = [], method = '') {
   const errors = predictions.map(row => Math.abs(row.predicted / row.actual - 1));
-  const families = unique(predictions.map(row => row.family));
-  const groupMean = fn => mean(families.map(family => mean(predictions.filter(row => row.family === family).map(fn))));
+  const families = [...Map.groupBy(predictions, row => row.family).values()];
+  const groupMean = fn => mean(families.map(rows => mean(rows.map(fn))));
   const completed = unique(predictions.map(row => row.validationGroup));
   return { method, groups, completedGroups: completed.length, skippedGroups,
     testedCount: predictions.length, coverage: rows.length ? predictions.length / rows.length : 0,
@@ -142,6 +140,7 @@ const methodText = (type, groupKey = 'modelFamily') => groupKey === 'provider'
       : 'Leave one entire provider × machine family out, holding every size and GPU configuration in that family together.';
 export function validateExperiment(rows, candidate, type, { groupKey = 'modelFamily', folds = experimentFolds(rows, type, groupKey), fitter = null } = {}) {
   const predictions = [], skipped = [];
+  let largestMiss = null;
   const groupCount = unique(rows.map(row => row[groupKey])).length;
   for (const groups of folds) {
     const withheld = new Set(groups);
@@ -152,10 +151,16 @@ export function validateExperiment(rows, candidate, type, { groupKey = 'modelFam
     const values = test.map(row => predictPrice(result, row));
     // A failure never earns a better error by silently omitting inconvenient rows.
     if (values.some(value => !positive(value))) { skipped.push(...groups); continue; }
-    test.forEach((row, i) => predictions.push({ id: row.id, family: row.modelFamily, validationGroup: row[groupKey],
-      provider: row.provider, name: row.name, actual: row.hourlyUsd, predicted: values[i] }));
+    test.forEach((row, i) => {
+      const factor = Math.max(values[i] / row.hourlyUsd, row.hourlyUsd / values[i]);
+      if (!largestMiss || factor > largestMiss.factor) {
+        largestMiss = { id: row.id, group: row[groupKey], factor, trainingMaxVif: result.maxVif };
+      }
+      predictions.push({ id: row.id, family: row.modelFamily, validationGroup: row[groupKey],
+        provider: row.provider, name: row.name, actual: row.hourlyUsd, predicted: values[i] });
+    });
   }
-  return validationMetrics(predictions, rows, groupCount, skipped, methodText(type, groupKey));
+  return { ...validationMetrics(predictions, rows, groupCount, skipped, methodText(type, groupKey)), largestMiss };
 }
 function chooseCandidate(rows, candidates, type) {
   const folds = experimentFolds(rows, type);
@@ -214,7 +219,7 @@ function pairedComparison(baseRows, candidates, type, id, label) {
   const keys = unique(candidates.flatMap(candidate => candidate.keys));
   const rows = eligibleRows(baseRows, keys);
   const variants = candidates.map(candidate => analyze(rows, candidate, type, { includePredictions: true }));
-  const commonIds = rows.map(row => row.id).filter(id => variants.every(variant => variant.validation.predictions.some(row => row.id === id)));
+  const commonIds = sharedPredictionIds(rows, variants);
   const commonSet = new Set(commonIds), commonRows = rows.filter(row => commonSet.has(row.id));
   for (const variant of variants) {
     const shared = variant.validation.predictions.filter(row => commonSet.has(row.id));
@@ -252,6 +257,11 @@ export function fitAdditiveExperiment(cpuRows, rows, candidate, excludedFamilies
     logR2: rSquared(rows.map(row => Math.log(row.hourlyUsd)), predictions.map(Math.log)),
     maxVif: Math.max(cpuFit.maxVif, gpuFit.maxVif) };
 }
+function sharedPredictionIds(rows, variants) {
+  const predicted = variants.map(model => new Set(model.validation.predictions.map(row => row.id)));
+  return rows.map(row => row.id).filter(id => predicted.every(ids => ids.has(id)));
+}
+
 function additiveComparison(cpuRows, gpuRows) {
   const rows = eligibleRows(gpuRows, ['ramGiB', 'cpuScore', 'vramGiB', 'gpuScore', 'gpuFp32Tflops']);
   const variants = GPU_ADDITIVE_EXPERIMENTS.map(candidate => {
@@ -270,7 +280,7 @@ function additiveComparison(cpuRows, gpuRows) {
         ...result.gpuFit.keys.map((key, i) => ({ key, symbol: ['γ', 'δ', 'ε'][i], value: result.gpuFit.slopes[i] })),
       ] : [], validation, quality: experimentQuality(validation) };
   });
-  const ids = rows.map(row => row.id).filter(id => variants.every(variant => variant.validation.predictions.some(row => row.id === id)));
+  const ids = sharedPredictionIds(rows, variants);
   const shared = new Set(ids), commonRows = rows.filter(row => shared.has(row.id));
   for (const variant of variants) {
     variant.commonValidation = compactValidation(validationMetrics(variant.validation.predictions.filter(row => shared.has(row.id)),
@@ -296,7 +306,7 @@ function displayBenchmarkCpu(rows) {
   const providerHoldout = validateExperiment(eligible, candidate, 'cpu', { groupKey: 'provider' });
   providerHoldout.method = 'Leave one entire provider out; diagnostic for the fixed RAM + CPU Geekbench feature set.';
   return { ...result,
-    displayReason: 'The displayed CPU model uses RAM and measured CPU Geekbench performance by user preference. Its feature set is fixed; its validation holds whole machine families out without feature selection. The broader vCPU capacity model is saved separately as cpu.selected.',
+    displayReason: 'The CPU reference compares measured performance at a given RAM capacity. The vCPU alternative compares allocated cores. Each validation fold refits the fixed Geekbench equation on the other families.',
     rows: predictionRows(eligible, result.fit, result.validation),
     diagnostics: { providerHoldout: compactValidation(providerHoldout) } };
 }
@@ -333,7 +343,7 @@ export function fitExperiments(catalog, cpuSources, gpuModels, fp32Dataset, opti
       pairedComparison(data.gpu, ['gpu-capacity', 'gpu-no-vram', 'gpu-host-fp32', 'gpu-vram-fp32', 'gpu-fp32-only'].map(byId), 'gpu', 'gpu-memory-ablation', 'Does memory add value when no Geekbench score is required?'),
     ], selected: selectPrimary(eligibleRows(data.gpu, ['vcpus', 'gpuFp32Tflops', 'gpuCount']), gpuCandidates, 'gpu') };
   const now = options.now ?? Date.now();
-  return { experimentVersion: EXPERIMENT_VERSION, generatedAt: new Date(now).toISOString(), priceUpdatedAt: catalog.updatedAt,
+  return { experimentVersion: EXPERIMENT_VERSION, generatedAt: options.generatedAt ?? new Date(now).toISOString(), priceUpdatedAt: catalog.updatedAt,
     catalogCount: catalog.instances?.length ?? 0, fp32Version: fp32Dataset?.version ?? null,
     sourceDataSignature: experimentDataSignature(catalog, cpuSources, gpuModels, fp32Dataset), coverage: data.coverage,
     methodology: {

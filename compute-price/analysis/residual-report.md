@@ -1,16 +1,31 @@
-# Residual diagnostics for displayed price models
+# How far the displayed estimates miss
 
-Uses the same family-held-out whole-machine predictions as the website fit plots. Every eligible configuration has equal weight; no tails or outliers are discarded. Historical AWS index reconstructions are not pooled into these diagnostics.
+These checks use the same whole-machine predictions as the price plots for 2026-12-13T02:36:14.630Z. Each prediction comes from a fit that excluded the machine's family. We count each configuration once and retain every error.
 
-The residual is `ln(listed price) - ln(held-out predicted price)`. Positive errors mean underprediction. Gaussian mean and standard deviation use maximum likelihood (variance divisor n), without forcing the mean to zero. Histogram density integrates to one; the Gaussian curve uses the same density scale.
+The signed error is **ln(listed price / predicted price)**. Positive values mean the estimate was too low. A mean near zero can hide large misses in opposite directions. The last column measures the average absolute difference as a percentage of the listed price.
 
-| Model | Price snapshot | Configurations | Families | Gaussian mean | Gaussian sigma | Skewness | Excess kurtosis | Mean absolute price error |
-|---|---|---:|---:|---:|---:|---:|---:|---:|
-| CPU / cpu-geekbench | 2026-11-13T19:55:52.084Z | 2025 | 326 | 0.000487 | 0.335961 | 0.288938 | -0.131538 | 27.489921% |
-| GPU / gpu-bandwidth-linear | 2026-11-13T19:55:52.084Z | 82 | 12 | 0.014341 | 0.285817 | 0.469488 | -0.731730 | 22.312419% |
+| Model | Machines | Families | Mean log error | Std. dev. | Skewness | Excess kurtosis | Mean absolute % error |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| CPU | 2438 | 318 | 0.0003 | 0.3348 | 0.2628 | -0.0772 | 27.27% |
+| GPU | 115 | 20 | 0.0093 | 0.2871 | 0.1766 | -0.8825 | 23.94% |
 
-A fitted bell curve does not certify a useful model. Inspect zero-centering, systematic patterns, variation across price levels, distribution shape and held-out error magnitude. Repeated sizes and shared training folds induce dependence; no iid normality p-value or calibrated prediction interval is claimed. The GPU equation was chosen after exploratory comparisons, so its reported held-out checks are not an independent validation of that selection.
+## Errors by provider
 
-Reference: [NIST residual analysis](https://www.itl.nist.gov/div898/handbook/pri/section2/pri24.htm).
+These are subsets of the same family tests. Other families at the same provider can still appear in training. Small samples can reflect a single hardware family.
 
-Reproduce with `npm run diagnostics`; normal fit/refresh commands also regenerate these saved diagnostics. Browser plots and downloads recompute directly from the active displayed model, including newer live prices.
+| Model | Provider | Machines | Families | Mean log error | Mean absolute % error |
+|---|---|---:|---:|---:|---:|
+| CPU | Alibaba Cloud | 250 | 44 | 0.0383 | 25.85% |
+| CPU | AWS | 1100 | 132 | 0.0476 | 27.72% |
+| CPU | Microsoft Azure | 807 | 124 | -0.0820 | 26.46% |
+| CPU | Google Cloud | 281 | 18 | 0.0172 | 29.11% |
+| GPU | Alibaba Cloud | 10 | 3 | 0.1793 | 27.38% |
+| GPU | AWS | 48 | 11 | -0.0647 | 19.09% |
+| GPU | Microsoft Azure | 4 | 2 | -0.5238 | 69.03% |
+| GPU | Google Cloud | 53 | 4 | 0.0845 | 24.29% |
+
+## Reading the charts
+
+The bell curve uses the observed mean and maximum-likelihood standard deviation (variance divisor n). The histogram uses density so that the bar areas sum to one. Related machine sizes and shared training sets make the errors dependent. The curve describes their shape and cannot supply a calibrated prediction interval. Choosing the GPU equation after inspecting the comparisons can make its reported accuracy optimistic.
+
+The [saved residuals](../data/residual-diagnostics.json) include each listed price, prediction and log error. Run **node scripts/fit-residuals.mjs** to regenerate them. See also the [NIST guide to residual analysis](https://www.itl.nist.gov/div898/handbook/pri/section2/pri24.htm).

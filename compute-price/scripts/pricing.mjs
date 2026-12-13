@@ -1,6 +1,7 @@
 /** Public, unauthenticated list prices. Shared by the daily updater and Worker. */
 import serverSpecifications from '../data/sparecores-server-specs.json' with { type: 'json' };
-import { augmentGoogleCatalog } from './providers/google.mjs';
+import { verifiedInspectorRun } from '../lib/model.js';
+import { augmentGoogleCatalog, parseGoogleAcceleratorPrices } from './providers/google.mjs';
 export const DAY_MS = 24 * 60 * 60 * 1000;
 export const AWS_URL = 'https://b0.p.awsstatic.com/pricing/2.0/meteredUnitMaps/ec2/USD/current/ec2-ondemand-without-sec-sel/US%20East%20(N.%20Virginia)/Linux/index.json';
 export const DO_URL = 'https://www.digitalocean.com/pricing/droplets/';
@@ -119,13 +120,14 @@ export function parseAzureCatalog(items, observedAt, metadata = serverSpecificat
     const official = AZURE_CATALOG.find(spec => spec.name === name);
     const spec = { name, vcpus: metadata.vcpus, ramGiB: metadata.ramGiB,
       family: metadata.family, architecture: metadata.architecture, cpuTenancy: 'dedicated-vCPU',
-      acceleratorKind: metadata.gpuCount > 0 ? 'gpu' : null,
+      acceleratorKind: metadata.gpuCount > 0 ? 'gpu' : metadata.acceleratorKind ?? null,
       specSourceUrl: official?.specSourceUrl ?? metadata.sourceUrl,
       specLicense: 'CC-BY-SA-4.0', specAttribution: 'Spare Cores',
       specRetrievedAt: serverSpecifications.retrievedAt };
     if (!(spec.vcpus > 0) || !(spec.ramGiB > 0)) continue;
     if (metadata.gpuCount > 0) {
       spec.gpuCount = metadata.gpuCount;
+      if (!Number.isInteger(metadata.gpuCount)) spec.gpuAllocation = 'fractional';
       if (metadata.gpu) spec.gpu = metadata.gpu;
       if (metadata.vramGiB > 0) {
         spec.vramGiB = metadata.vramGiB;
@@ -285,10 +287,8 @@ function attachBenchmarks(instances, benchmarks) {
       if (!versionValid || /SME/i.test(benchmark.edition ?? '')
         || /\bSME\d*\b/i.test(String(benchmark.instructionSets ?? ''))) continue;
       const browserSource = /^https:\/\/browser\.geekbench\.com\/v6\/cpu\/\d+$/.test(benchmark.url ?? '');
-      const raw = /^https:\/\/raw\.githubusercontent\.com\/SpareCores\/sc-inspector-data\/([0-9a-f]{40})\/data\/(aws|azure|gcp)\/([^/]+)\/geekbench\/stdout$/.exec(benchmark.url ?? '');
-      const rawSource = raw && raw[1] === dataset?.attribution?.sourceCommit && raw[2] === item.provider
-        && raw[3] === encodeURIComponent(item.name) && benchmark.sourceType === 'sparecores-original-measured-output'
-        && benchmark.nominalSpecsVerified === true && /^Linux\b/i.test(benchmark.kernel ?? '') && compatible;
+      const rawSource = compatible && dataset?.attribution?.sourceCommit
+        && verifiedInspectorRun(benchmark, item, dataset.attribution.sourceCommit);
       if (!(browserSource && (compatible ? benchmark.edition?.includes('Linux') : benchmark.edition?.includes('Linux AVX2'))) && !rawSource) continue;
       return { ...cleanItem, geekbench6Multi: benchmark };
     }
@@ -475,8 +475,9 @@ export function parseGCPCatalogPage(html, observedAt, page = 'general-purpose') 
     const componentsIndex = headers.indexOf('Components');
     for (const cells of rows) {
       if (cells.length !== headers.length) continue;
-      const name = cells[0], price = googleHourlyPrice(cells[priceIndex]);
-      if (!/^[a-z]\d[a-z]?-(?:standard|highcpu|highmem|ultramem|megamem|megagpu|highgpu|ultragpu)-\d+(?:[a-z0-9-]*)$/.test(name)
+      const skylake = /^(n1-(?:standard|highcpu|highmem)-96) Skylake Platform only$/.exec(cells[0]);
+      const name = skylake?.[1] ?? cells[0], price = googleHourlyPrice(cells[priceIndex]);
+      if (!/^[a-z]\d[a-z]?-(?:standard|highcpu|highmem|hypermem|ultramem|megamem|megagpu|highgpu|ultragpu)-\d+(?:[a-z0-9-]*)$/.test(name)
         || name.includes('-node-') || /^(?:e2-(?:micro|small|medium)|f1-|g1-)/.test(name) || !(price > 0)) continue;
       let vcpus = googleNumber(cells[cpuIndex]), ramGiB = Number(/^([\d,.]+)\s*GiB$/.exec(cells[memoryIndex] ?? '')?.[1]?.replace(/,/g, ''));
       let gpuCount = null;
@@ -500,6 +501,7 @@ export function parseGCPCatalogPage(html, observedAt, page = 'general-purpose') 
           vramCapacity: { value: capacity, unit: 'GB', basis: 'provider-published nominal accelerator capacity', sourceUrl: GCP_GPU_SPEC_URL },
           gpuSpecificationsStatus: 'sourced' });
       }
+      if (skylake) spec.cpuPlatform = 'Skylake Platform only';
       const storageIndex = headers.indexOf('Local SSD');
       if (storageIndex >= 0) spec.storage = cells[storageIndex];
       const row = instance('gcp', spec, price, sourceUrl, observedAt, { billingKind: 'on-demand',
@@ -585,8 +587,11 @@ async function fetchGCPCatalog(fetcher, now) {
   // Sequential pages limit peak memory in the deployed Worker.
   for (const page of GCP_PRICE_PAGES) {
     const response = await fetcher(GCP_PRICING_ROOT + page, { headers: { accept: 'text/html', 'accept-language': 'en-US' }, signal: AbortSignal.timeout(55000) });
-    const html = await readGooglePricingHTML(response);
+    // Only the accelerator page needs its extra regional data to verify A-series prices.
+    if (!response.ok) throw new Error('Google Cloud pricing returned HTTP ' + response.status);
+    const html = page === 'accelerator-optimized' ? await response.text() : await readGooglePricingHTML(response);
     const parsed = parseGCPCatalogPage(html, now, page);
+    if (page === 'accelerator-optimized') parsed.push(...parseGoogleAcceleratorPrices(html, now));
     if (parsed.length < (page === 'general-purpose' ? 150 : 5)) throw new Error(`Google Cloud ${page} pricing unexpectedly incomplete (${parsed.length} shapes)`);
     rows.push(...parsed);
     if (page === 'general-purpose') htmlByPage[page] = html;

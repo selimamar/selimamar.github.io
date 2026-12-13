@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "retrievedAt": "2026-09-29T05:44:17Z",
   "metric": "FP32 dense vector peak",
   "unit": "TFLOPS",
@@ -27,7 +27,6 @@
         "NVIDIA M60",
         "NVIDIA K80",
         "AMD Radeon Pro V520",
-        "NVIDIA RTX PRO 4500",
         "NVIDIA B200",
         "NVIDIA B300",
         "NVIDIA H200"
@@ -509,10 +508,194 @@
           "namePattern": "^p5\\.48xlarge$"
         }
       ],
-      "notes": "Provider identifies p5.48xlarge as H100 SXM5. Smaller P5 profiles are excluded until their exact accelerator variant is independently verified.",
+      "notes": "AWS identifies p5.48xlarge as H100 SXM5. The single-GPU size has its own evidence.",
       "mappingSourceUrls": [
         "https://aws.amazon.com/ko/blogs/tech/aws-compute-distributed-training-guide-model-scale-hardware/"
       ]
+    },
+    {
+      "id": "aws-p5-single-h100-sxm",
+      "hardwareVariant": "NVIDIA H100 SXM5 80GB on AWS p5.4xlarge",
+      "perGpuTflops": 67,
+      "metric": "FP32 dense vector peak",
+      "unit": "TFLOPS",
+      "sourceType": "manufacturer-hardware-peak",
+      "retrievedAt": "2026-12-13T02:29:00.428Z",
+      "sourceUrls": [
+        "https://resources.nvidia.com/en-us-gpu/h100-datasheet-24306"
+      ],
+      "mappingSourceUrls": [
+        "https://aws.amazon.com/ec2/instance-types/accelerated-computing/",
+        "https://raw.githubusercontent.com/SpareCores/sc-inspector-data/7e15497903882cda0aee97472b9a380a573683fb/data/aws/p5.4xlarge/0/nvidia_smi/stdout",
+        "https://github.com/pciutils/pciids/blob/756d4709a9f0f455400e5dc114f9999da8015c5d/pci.ids#L13600"
+      ],
+      "matches": [
+        {
+          "providers": [
+            "aws"
+          ],
+          "gpuNames": [
+            "NVIDIA H100"
+          ],
+          "namePattern": "^p5\\.4xlarge$"
+        }
+      ],
+      "notes": "AWS specifies one H100 with 80 GB HBM3. The Spare Cores nvidia-smi run for p5.4xlarge reports PCI ID 10de:2330, which the PCI ID database identifies as H100 SXM5 80GB. The peak rating comes from NVIDIA."
+    },
+    {
+      "id": "azure-h100-nvl",
+      "hardwareVariant": "NVIDIA H100 NVL 94GB on Azure NCads H100 v5",
+      "perGpuTflops": 60,
+      "metric": "FP32 dense vector peak",
+      "unit": "TFLOPS",
+      "sourceType": "manufacturer-hardware-peak",
+      "retrievedAt": "2026-12-13T02:29:00.428Z",
+      "sourceUrls": [
+        "https://resources.nvidia.com/en-us-gpu/h100-datasheet-24306"
+      ],
+      "mappingSourceUrls": [
+        "https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/gpu-accelerated/ncadsh100v5-series"
+      ],
+      "matches": [
+        {
+          "providers": [
+            "azure"
+          ],
+          "gpuNames": [
+            "H100"
+          ],
+          "namePattern": "^Standard_NC(?:40ads|80adis)_H100_v5$"
+        }
+      ],
+      "notes": "Microsoft identifies H100 NVL. NVIDIA specifies 3.9 TB/s and 60 FP32 TFLOPS per device. Count each 94 GB GPU once."
+    },
+    {
+      "id": "aws-rtx-pro-4500",
+      "hardwareVariant": "NVIDIA RTX PRO 4500 Blackwell Server Edition on AWS G7",
+      "perGpuTflops": 51,
+      "metric": "FP32 dense vector peak",
+      "unit": "TFLOPS",
+      "sourceType": "manufacturer-hardware-peak",
+      "retrievedAt": "2026-12-13T02:29:00.428Z",
+      "sourceUrls": [
+        "https://www.nvidia.com/en-in/data-center/rtx-pro-4500-blackwell-server-edition/"
+      ],
+      "mappingSourceUrls": [
+        "https://aws.amazon.com/ec2/instance-types/g7/"
+      ],
+      "matches": [
+        {
+          "providers": [
+            "aws"
+          ],
+          "gpuNames": [
+            "NVIDIA RTX PRO 4500"
+          ],
+          "namePattern": "^g7\\.(?:2|4|8|12|24|48)xlarge$"
+        }
+      ],
+      "notes": "G7 uses the Blackwell Server Edition. Both peaks come from the NVIDIA server data sheet."
+    },
+    {
+      "id": "gcp-a2-standard",
+      "hardwareVariant": "NVIDIA A100 40GB on Google A2 Standard",
+      "perGpuTflops": 19.5,
+      "metric": "FP32 dense vector peak",
+      "unit": "TFLOPS",
+      "sourceType": "provider-published-hardware-peak",
+      "retrievedAt": "2026-12-13T02:35:22.072Z",
+      "sourceUrls": [
+        "https://docs.cloud.google.com/compute/docs/gpus"
+      ],
+      "mappingSourceUrls": [],
+      "matches": [
+        {
+          "providers": [
+            "gcp"
+          ],
+          "gpuNames": [
+            "NVIDIA A100"
+          ],
+          "namePattern": "^a2-(?:highgpu-(?:1|2|4|8)|megagpu-16)g$"
+        }
+      ],
+      "notes": "Google lists the peak FP32 throughput per device for this machine series."
+    },
+    {
+      "id": "gcp-a2-ultra",
+      "hardwareVariant": "NVIDIA A100 80GB on Google A2 Ultra",
+      "perGpuTflops": 19.5,
+      "metric": "FP32 dense vector peak",
+      "unit": "TFLOPS",
+      "sourceType": "provider-published-hardware-peak",
+      "retrievedAt": "2026-12-13T02:35:22.072Z",
+      "sourceUrls": [
+        "https://docs.cloud.google.com/compute/docs/gpus"
+      ],
+      "mappingSourceUrls": [],
+      "matches": [
+        {
+          "providers": [
+            "gcp"
+          ],
+          "gpuNames": [
+            "NVIDIA A100"
+          ],
+          "namePattern": "^a2-ultragpu-(?:1|2|4|8)g$"
+        }
+      ],
+      "notes": "Google lists the peak FP32 throughput per device for this machine series."
+    },
+    {
+      "id": "gcp-a3-h100",
+      "hardwareVariant": "NVIDIA H100 80GB on Google A3 Mega and High",
+      "perGpuTflops": 67,
+      "metric": "FP32 dense vector peak",
+      "unit": "TFLOPS",
+      "sourceType": "provider-published-hardware-peak",
+      "retrievedAt": "2026-12-13T02:35:22.072Z",
+      "sourceUrls": [
+        "https://docs.cloud.google.com/compute/docs/gpus"
+      ],
+      "mappingSourceUrls": [],
+      "matches": [
+        {
+          "providers": [
+            "gcp"
+          ],
+          "gpuNames": [
+            "NVIDIA H100"
+          ],
+          "namePattern": "^a3-(?:mega|high)gpu-8g$"
+        }
+      ],
+      "notes": "Google lists the peak FP32 throughput per device for this machine series."
+    },
+    {
+      "id": "gcp-a3-ultra",
+      "hardwareVariant": "NVIDIA H200 141GB on Google A3 Ultra",
+      "perGpuTflops": 67,
+      "metric": "FP32 dense vector peak",
+      "unit": "TFLOPS",
+      "sourceType": "provider-published-hardware-peak",
+      "retrievedAt": "2026-12-13T02:35:22.072Z",
+      "sourceUrls": [
+        "https://docs.cloud.google.com/compute/docs/gpus"
+      ],
+      "mappingSourceUrls": [],
+      "matches": [
+        {
+          "providers": [
+            "gcp"
+          ],
+          "gpuNames": [
+            "NVIDIA H200"
+          ],
+          "namePattern": "^a3-ultragpu-8g$"
+        }
+      ],
+      "notes": "Google lists the peak FP32 throughput per device for this machine series."
     }
-  ]
+  ],
+  "updatedAt": "2026-12-13T02:35:22.072Z"
 }

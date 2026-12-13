@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "currency": "USD",
-  "updatedAt": "2026-11-13T19:55:52.084Z",
-  "attemptedAt": "2026-11-13T19:55:52.084Z",
+  "updatedAt": "2026-12-13T02:36:14.630Z",
+  "attemptedAt": "2026-12-13T02:36:14.630Z",
   "refreshIntervalHours": 24,
   "providers": [
     {
@@ -11,8 +11,8 @@
       "region": "us-east-1 · N. Virginia",
       "sourceUrl": "https://aws.amazon.com/ec2/pricing/on-demand/",
       "status": "fresh",
-      "checkedAt": "2026-11-13T19:55:52.084Z",
-      "lastSuccessAt": "2026-11-13T19:55:52.084Z"
+      "checkedAt": "2026-12-13T02:36:14.630Z",
+      "lastSuccessAt": "2026-12-13T02:36:14.630Z"
     },
     {
       "id": "azure",
@@ -20,8 +20,8 @@
       "region": "eastus · Virginia",
       "sourceUrl": "https://azure.microsoft.com/en-us/pricing/details/virtual-machines/linux/",
       "status": "fresh",
-      "checkedAt": "2026-11-13T19:55:52.084Z",
-      "lastSuccessAt": "2026-11-13T19:55:52.084Z"
+      "checkedAt": "2026-12-13T02:36:14.630Z",
+      "lastSuccessAt": "2026-12-13T02:36:14.630Z"
     }
   ],
   "instances": [
@@ -34,10 +34,10 @@
       "region": "us-east-1 · N. Virginia",
       "hourlyUsd": 0.096,
       "priceSourceUrl": "https://b0.p.awsstatic.com/pricing/2.0/meteredUnitMaps/ec2/USD/current/ec2-ondemand-without-sec-sel/US%20East%20(N.%20Virginia)/Linux/index.json",
-      "observedAt": "2026-11-13T19:55:52.084Z",
+      "observedAt": "2026-12-13T02:36:14.630Z",
       "specSourceUrl": "https://docs.aws.amazon.com/ec2/latest/instancetypes/instance-type-summary-table.html",
       "rateCode": "B8JJ44GS8MG4RPR4.JRTCKXETXF.6YS6EN2CT7",
-      "pricePublishedAt": "2026-11-10T17:38:52Z",
+      "pricePublishedAt": "2026-12-11T17:48:25Z",
       "geekbench6Multi": {
         "score": 1828,
         "url": "https://browser.geekbench.com/v6/cpu/6430163",
@@ -67,10 +67,10 @@
       "region": "us-east-1 · N. Virginia",
       "hourlyUsd": 0.1008,
       "priceSourceUrl": "https://b0.p.awsstatic.com/pricing/2.0/meteredUnitMaps/ec2/USD/current/ec2-ondemand-without-sec-sel/US%20East%20(N.%20Virginia)/Linux/index.json",
-      "observedAt": "2026-11-13T19:55:52.084Z",
+      "observedAt": "2026-12-13T02:36:14.630Z",
       "specSourceUrl": "https://docs.aws.amazon.com/ec2/latest/instancetypes/instance-type-summary-table.html",
       "rateCode": "HDXWAGH5PKCWGFHZ.JRTCKXETXF.6YS6EN2CT7",
-      "pricePublishedAt": "2026-11-10T17:38:52Z",
+      "pricePublishedAt": "2026-12-11T17:48:25Z",
       "geekbench6Multi": {
         "score": 2500,
         "url": "https://browser.geekbench.com/v6/cpu/6609235",
@@ -100,10 +100,10 @@
       "region": "us-east-1 · N. Virginia",
       "hourlyUsd": 0.2016,
       "priceSourceUrl": "https://b0.p.awsstatic.com/pricing/2.0/meteredUnitMaps/ec2/USD/current/ec2-ondemand-without-sec-sel/US%20East%20(N.%20Virginia)/Linux/index.json",
-      "observedAt": "2026-11-13T19:55:52.084Z",
+      "observedAt": "2026-12-13T02:36:14.630Z",
       "specSourceUrl": "https://docs.aws.amazon.com/ec2/latest/instancetypes/instance-type-summary-table.html",
       "rateCode": "W8MD4QK5G3J3QYWR.JRTCKXETXF.6YS6EN2CT7",
-      "pricePublishedAt": "2026-11-10T17:38:52Z"
+      "pricePublishedAt": "2026-12-11T17:48:25Z"
     },
     {
       "id": "aws:c7i.large",
@@ -114,10 +114,10 @@
       "region": "us-east-1 · N. Virginia",
       "hourlyUsd": 0.08925,
       "priceSourceUrl": "https://b0.p.awsstatic.com/pricing/2.0/meteredUnitMaps/ec2/USD/current/ec2-ondemand-without-sec-sel/US%20East%20(N.%20Virginia)/Linux/index.json",
-      "observedAt": "2026-11-13T19:55:52.084Z",
+      "observedAt": "2026-12-13T02:36:14.630Z",
       "specSourceUrl": "https://docs.aws.amazon.com/ec2/latest/instancetypes/instance-type-summary-table.html",
       "rateCode": "4TFFGXJMCK23ZSWR.JRTCKXETXF.6YS6EN2CT7",
-      "pricePublishedAt": "2026-11-10T17:38:52Z",
+      "pricePublishedAt": "2026-12-11T17:48:25Z",
       "geekbench6Multi": {
         "score": 2488,
         "url": "https://browser.geekbench.com/v6/cpu/8970305",
@@ -147,10 +147,10 @@
       "region": "us-east-1 · N. Virginia",
       "hourlyUsd": 0.1785,
       "priceSourceUrl": "https://b0.p.awsstatic.com/pricing/2.0/meteredUnitMaps/ec2/USD/current/ec2-ondemand-without-sec-sel/US%20East%20(N.%20Virginia)/Linux/index.json",
-      "observedAt": "2026-11-13T19:55:52.084Z",
+      "observedAt": "2026-12-13T02:36:14.630Z",
       "specSourceUrl": "https://docs.aws.amazon.com/ec2/latest/instancetypes/instance-type-summary-table.html",
       "rateCode": "D8WVCVBE32N227KA.JRTCKXETXF.6YS6EN2CT7",
-      "pricePublishedAt": "2026-11-10T17:38:52Z"
+      "pricePublishedAt": "2026-12-11T17:48:25Z"
     },
     {
       "id": "aws:r7i.large",
@@ -161,10 +161,10 @@
       "region": "us-east-1 · N. Virginia",
       "hourlyUsd": 0.1323,
       "priceSourceUrl": "https://b0.p.awsstatic.com/pricing/2.0/meteredUnitMaps/ec2/USD/current/ec2-ondemand-without-sec-sel/US%20East%20(N.%20Virginia)/Linux/index.json",
-      "observedAt": "2026-11-13T19:55:52.084Z",
+      "observedAt": "2026-12-13T02:36:14.630Z",
       "specSourceUrl": "https://docs.aws.amazon.com/ec2/latest/instancetypes/instance-type-summary-table.html",
       "rateCode": "C8TP7NV93HBVY8JZ.JRTCKXETXF.6YS6EN2CT7",
-      "pricePublishedAt": "2026-11-10T17:38:52Z"
+      "pricePublishedAt": "2026-12-11T17:48:25Z"
     },
     {
       "id": "aws:r7i.xlarge",
@@ -175,10 +175,10 @@
       "region": "us-east-1 · N. Virginia",
       "hourlyUsd": 0.2646,
       "priceSourceUrl": "https://b0.p.awsstatic.com/pricing/2.0/meteredUnitMaps/ec2/USD/current/ec2-ondemand-without-sec-sel/US%20East%20(N.%20Virginia)/Linux/index.json",
-      "observedAt": "2026-11-13T19:55:52.084Z",
+      "observedAt": "2026-12-13T02:36:14.630Z",
       "specSourceUrl": "https://docs.aws.amazon.com/ec2/latest/instancetypes/instance-type-summary-table.html",
       "rateCode": "PRGSWU6294SJ3Z93.JRTCKXETXF.6YS6EN2CT7",
-      "pricePublishedAt": "2026-11-10T17:38:52Z"
+      "pricePublishedAt": "2026-12-11T17:48:25Z"
     },
     {
       "id": "aws:g4dn.xlarge",
@@ -199,9 +199,9 @@
       "region": "us-east-1 · N. Virginia",
       "hourlyUsd": 0.526,
       "priceSourceUrl": "https://b0.p.awsstatic.com/pricing/2.0/meteredUnitMaps/ec2/USD/current/ec2-ondemand-without-sec-sel/US%20East%20(N.%20Virginia)/Linux/index.json",
-      "observedAt": "2026-11-13T19:55:52.084Z",
+      "observedAt": "2026-12-13T02:36:14.630Z",
       "rateCode": "7TVXMFHQR6U7W5CV.JRTCKXETXF.6YS6EN2CT7",
-      "pricePublishedAt": "2026-11-10T17:38:52Z",
+      "pricePublishedAt": "2026-12-11T17:48:25Z",
       "geekbenchGpu": {
         "score": 86151,
         "version": "6.3.0",
@@ -244,9 +244,9 @@
       "region": "us-east-1 · N. Virginia",
       "hourlyUsd": 1.006,
       "priceSourceUrl": "https://b0.p.awsstatic.com/pricing/2.0/meteredUnitMaps/ec2/USD/current/ec2-ondemand-without-sec-sel/US%20East%20(N.%20Virginia)/Linux/index.json",
-      "observedAt": "2026-11-13T19:55:52.084Z",
+      "observedAt": "2026-12-13T02:36:14.630Z",
       "rateCode": "79BRGEEZC6TARVWJ.JRTCKXETXF.6YS6EN2CT7",
-      "pricePublishedAt": "2026-11-10T17:38:52Z"
+      "pricePublishedAt": "2026-12-11T17:48:25Z"
     },
     {
       "id": "aws:g6.xlarge",
@@ -267,9 +267,9 @@
       "region": "us-east-1 · N. Virginia",
       "hourlyUsd": 0.8048,
       "priceSourceUrl": "https://b0.p.awsstatic.com/pricing/2.0/meteredUnitMaps/ec2/USD/current/ec2-ondemand-without-sec-sel/US%20East%20(N.%20Virginia)/Linux/index.json",
-      "observedAt": "2026-11-13T19:55:52.084Z",
+      "observedAt": "2026-12-13T02:36:14.630Z",
       "rateCode": "TPKUC6XYSUQ3VFK2.JRTCKXETXF.6YS6EN2CT7",
-      "pricePublishedAt": "2026-11-10T17:38:52Z"
+      "pricePublishedAt": "2026-12-11T17:48:25Z"
     },
     {
       "id": "azure:Standard_D2as_v5",
@@ -281,7 +281,7 @@
       "region": "eastus · Virginia",
       "hourlyUsd": 0.086,
       "priceSourceUrl": "https://prices.azure.com/api/retail/prices?api-version=2023-01-01-preview&currencyCode=USD&%24filter=serviceName+eq+%27Virtual+Machines%27+and+armRegionName+eq+%27eastus%27+and+priceType+eq+%27Consumption%27+and+%28armSkuName+eq+%27Standard_D2as_v5%27+or+armSkuName+eq+%27Standard_D4as_v5%27+or+armSkuName+eq+%27Standard_D8as_v5%27+or+armSkuName+eq+%27Standard_E2as_v5%27+or+armSkuName+eq+%27Standard_E4as_v5%27+or+armSkuName+eq+%27Standard_F2s_v2%27+or+armSkuName+eq+%27Standard_F4s_v2%27%29",
-      "observedAt": "2026-11-13T19:55:52.084Z",
+      "observedAt": "2026-12-13T02:36:14.630Z",
       "meterId": "1b68f892-2b90-52b4-b5da-5c106f0be4f4",
       "priceEffectiveAt": "2021-12-01T00:00:00Z"
     },
@@ -295,7 +295,7 @@
       "region": "eastus · Virginia",
       "hourlyUsd": 0.172,
       "priceSourceUrl": "https://prices.azure.com/api/retail/prices?api-version=2023-01-01-preview&currencyCode=USD&%24filter=serviceName+eq+%27Virtual+Machines%27+and+armRegionName+eq+%27eastus%27+and+priceType+eq+%27Consumption%27+and+%28armSkuName+eq+%27Standard_D2as_v5%27+or+armSkuName+eq+%27Standard_D4as_v5%27+or+armSkuName+eq+%27Standard_D8as_v5%27+or+armSkuName+eq+%27Standard_E2as_v5%27+or+armSkuName+eq+%27Standard_E4as_v5%27+or+armSkuName+eq+%27Standard_F2s_v2%27+or+armSkuName+eq+%27Standard_F4s_v2%27%29",
-      "observedAt": "2026-11-13T19:55:52.084Z",
+      "observedAt": "2026-12-13T02:36:14.630Z",
       "meterId": "f589276c-0073-5a70-8bdf-fa3704da2eef",
       "priceEffectiveAt": "2021-12-01T00:00:00Z"
     },
@@ -309,7 +309,7 @@
       "region": "eastus · Virginia",
       "hourlyUsd": 0.344,
       "priceSourceUrl": "https://prices.azure.com/api/retail/prices?api-version=2023-01-01-preview&currencyCode=USD&%24filter=serviceName+eq+%27Virtual+Machines%27+and+armRegionName+eq+%27eastus%27+and+priceType+eq+%27Consumption%27+and+%28armSkuName+eq+%27Standard_D2as_v5%27+or+armSkuName+eq+%27Standard_D4as_v5%27+or+armSkuName+eq+%27Standard_D8as_v5%27+or+armSkuName+eq+%27Standard_E2as_v5%27+or+armSkuName+eq+%27Standard_E4as_v5%27+or+armSkuName+eq+%27Standard_F2s_v2%27+or+armSkuName+eq+%27Standard_F4s_v2%27%29",
-      "observedAt": "2026-11-13T19:55:52.084Z",
+      "observedAt": "2026-12-13T02:36:14.630Z",
       "meterId": "0e0e811e-2055-5d0b-9b78-e1d88137c1e4",
       "priceEffectiveAt": "2021-12-01T00:00:00Z"
     },
@@ -323,7 +323,7 @@
       "region": "eastus · Virginia",
       "hourlyUsd": 0.113,
       "priceSourceUrl": "https://prices.azure.com/api/retail/prices?api-version=2023-01-01-preview&currencyCode=USD&%24filter=serviceName+eq+%27Virtual+Machines%27+and+armRegionName+eq+%27eastus%27+and+priceType+eq+%27Consumption%27+and+%28armSkuName+eq+%27Standard_D2as_v5%27+or+armSkuName+eq+%27Standard_D4as_v5%27+or+armSkuName+eq+%27Standard_D8as_v5%27+or+armSkuName+eq+%27Standard_E2as_v5%27+or+armSkuName+eq+%27Standard_E4as_v5%27+or+armSkuName+eq+%27Standard_F2s_v2%27+or+armSkuName+eq+%27Standard_F4s_v2%27%29",
-      "observedAt": "2026-11-13T19:55:52.084Z",
+      "observedAt": "2026-12-13T02:36:14.630Z",
       "meterId": "c3bf78ed-a958-53bd-a504-efd65fc23481",
       "priceEffectiveAt": "2021-12-01T00:00:00Z"
     },
@@ -337,7 +337,7 @@
       "region": "eastus · Virginia",
       "hourlyUsd": 0.226,
       "priceSourceUrl": "https://prices.azure.com/api/retail/prices?api-version=2023-01-01-preview&currencyCode=USD&%24filter=serviceName+eq+%27Virtual+Machines%27+and+armRegionName+eq+%27eastus%27+and+priceType+eq+%27Consumption%27+and+%28armSkuName+eq+%27Standard_D2as_v5%27+or+armSkuName+eq+%27Standard_D4as_v5%27+or+armSkuName+eq+%27Standard_D8as_v5%27+or+armSkuName+eq+%27Standard_E2as_v5%27+or+armSkuName+eq+%27Standard_E4as_v5%27+or+armSkuName+eq+%27Standard_F2s_v2%27+or+armSkuName+eq+%27Standard_F4s_v2%27%29",
-      "observedAt": "2026-11-13T19:55:52.084Z",
+      "observedAt": "2026-12-13T02:36:14.630Z",
       "meterId": "d6ace280-a953-5f88-b0fb-cba4e2e69a5b",
       "priceEffectiveAt": "2021-12-01T00:00:00Z"
     },
@@ -351,7 +351,7 @@
       "region": "eastus · Virginia",
       "hourlyUsd": 0.0846,
       "priceSourceUrl": "https://prices.azure.com/api/retail/prices?api-version=2023-01-01-preview&currencyCode=USD&%24filter=serviceName+eq+%27Virtual+Machines%27+and+armRegionName+eq+%27eastus%27+and+priceType+eq+%27Consumption%27+and+%28armSkuName+eq+%27Standard_D2as_v5%27+or+armSkuName+eq+%27Standard_D4as_v5%27+or+armSkuName+eq+%27Standard_D8as_v5%27+or+armSkuName+eq+%27Standard_E2as_v5%27+or+armSkuName+eq+%27Standard_E4as_v5%27+or+armSkuName+eq+%27Standard_F2s_v2%27+or+armSkuName+eq+%27Standard_F4s_v2%27%29",
-      "observedAt": "2026-11-13T19:55:52.084Z",
+      "observedAt": "2026-12-13T02:36:14.630Z",
       "meterId": "80f75331-285d-4a95-930b-185d314ee78a",
       "priceEffectiveAt": "2025-10-01T00:00:00Z"
     },
@@ -365,7 +365,7 @@
       "region": "eastus · Virginia",
       "hourlyUsd": 0.169,
       "priceSourceUrl": "https://prices.azure.com/api/retail/prices?api-version=2023-01-01-preview&currencyCode=USD&%24filter=serviceName+eq+%27Virtual+Machines%27+and+armRegionName+eq+%27eastus%27+and+priceType+eq+%27Consumption%27+and+%28armSkuName+eq+%27Standard_D2as_v5%27+or+armSkuName+eq+%27Standard_D4as_v5%27+or+armSkuName+eq+%27Standard_D8as_v5%27+or+armSkuName+eq+%27Standard_E2as_v5%27+or+armSkuName+eq+%27Standard_E4as_v5%27+or+armSkuName+eq+%27Standard_F2s_v2%27+or+armSkuName+eq+%27Standard_F4s_v2%27%29",
-      "observedAt": "2026-11-13T19:55:52.084Z",
+      "observedAt": "2026-12-13T02:36:14.630Z",
       "meterId": "5e0e8e20-7a5c-46f7-81ee-4c1cddefd260",
       "priceEffectiveAt": "2025-10-01T00:00:00Z"
     }

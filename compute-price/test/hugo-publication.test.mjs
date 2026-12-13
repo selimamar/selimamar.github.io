@@ -4,6 +4,7 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
 import { PUBLICATION_FILES, refreshForHugo, validatePublication } from '../scripts/refresh-for-hugo.mjs';
 
 const source = fileURLToPath(new URL('../', import.meta.url));
@@ -76,6 +77,35 @@ test('an outage with retained old dates never produces a new publication or reac
   await validatePublication(directory);
 });
 
+test('offline replay never fetches prices or changes their status, even if a model fails', async t => {
+  const directory = await fixture(t);
+  const before = await readFile(path.join(directory, 'data/refresh-status.json'));
+  const steps = [];
+  const execute = async (staging, script) => {
+    steps.push(script);
+    if (steps.length === 1) await cp(path.join(directory, 'analysis'), path.join(staging, 'analysis'), { recursive: true });
+  };
+  await refreshForHugo({ directory, execute, offline: true, log: () => {} });
+  assert.equal(steps.length, 6);
+  assert.ok(!steps.includes('scripts/update-prices.mjs'));
+  await assert.rejects(refreshForHugo({ directory, offline: true, log: () => {},
+    execute: async () => { throw new Error('Failed local fit'); } }), /Failed local fit/);
+  assert.deepEqual(await readFile(path.join(directory, 'data/refresh-status.json')), before);
+});
+
+test('validation catches duplicate predictions and altered residuals with matching dates and counts', async t => {
+  const directory = await fixture(t);
+  const residuals = await readJson(directory, 'data/residual-diagnostics.json');
+  residuals.models.cpu.rows[0].residual += 0.01;
+  await writeFile(path.join(directory, 'data/residual-diagnostics.json'), JSON.stringify(residuals));
+  await assert.rejects(validatePublication(directory), /residuals disagree/);
+  const report = await readJson(directory, 'data/experiments.json');
+  const predictions = report.cpu.displayed.validation.predictions;
+  predictions[1] = predictions[0];
+  await writeFile(path.join(directory, 'data/experiments.json'), JSON.stringify(report));
+  await assert.rejects(validatePublication(directory), /Duplicate or missing/);
+});
+
 test('a partial provider refresh still promotes a complete validated publication and records failed sources', async t => {
   const directory = await fixture(t);
   const catalog = await readJson(directory, 'data/price-catalog.json');
@@ -89,10 +119,9 @@ test('a partial provider refresh still promotes a complete validated publication
       await writeFile(path.join(staging, 'data/price-catalog.json'), JSON.stringify(catalog));
       return { code: 1, output: 'One provider was unavailable.' };
     }
-    if (script.endsWith('create-methodology-pdf.py')) {
-      // Supply the complete matching report outputs that real fitting steps write.
-      await cp(path.join(directory, 'analysis'), path.join(staging, 'analysis'), { recursive: true });
-    }
+    // Real model and diagnostic outputs must exclude the failed source. The
+    // Node suite can run without the optional Python rendering environment.
+    if (script.endsWith('.mjs')) execFileSync(process.execPath, [script], { cwd: staging });
     return { code: 0 };
   };
   const result = await refreshForHugo({ directory, execute, now: () => now, log: () => {} });
@@ -102,5 +131,7 @@ test('a partial provider refresh still promotes a complete validated publication
   assert.equal(steps.at(-1), 'scripts/create-methodology-pdf.py');
   assert.equal((await readJson(directory, 'data/refresh-status.json')).status, 'partial');
   assert.equal((await readJson(directory, 'data/price-catalog.json')).providers[1].status, 'stale');
+  const report = await readJson(directory, 'data/experiments.json');
+  assert.ok(!report.cpu.displayed.providers.includes(catalog.providers[1].id));
   await validatePublication(directory);
 });

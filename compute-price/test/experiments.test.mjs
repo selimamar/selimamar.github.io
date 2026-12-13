@@ -68,6 +68,22 @@ test('stale prices, partial GPUs, burstable CPUs and non-GPU accelerators cannot
   assert.deepEqual(data.coverage.excluded, { stale: 1, sharedCpu: 4, otherAccelerator: 1, fractionalOrUnknownGpu: 1 });
 });
 
+test('failed sources, future observations and inactive prices stay out of every experiment', () => {
+  const instances = [
+    { ...base, provider: 'azure', name: 'Standard_D4s_v5' },
+    { ...base, provider: 'aws', name: 'future', observedAt: new Date(now + 1).toISOString() },
+    { ...base, provider: 'aws', name: 'inactive', priceEffectiveAt: '2026-10-01' },
+    { ...base, provider: 'aws', name: 'expired', priceEffectiveUntil: base.observedAt },
+    { ...base, provider: 'aws', name: 'boundary', observedAt: new Date(now - 36 * 3600000).toISOString() },
+  ];
+  const catalog = { instances, providers: [{ id: 'azure', status: 'stale' }] };
+  const data = buildExperimentDataset(catalog, [], null, fp32, { now });
+  assert.deepEqual(data.cpu.map(row => row.name), ['boundary']);
+  assert.equal(data.coverage.excluded.stale, 4);
+  assert.notEqual(experimentDataSignature(catalog, [], null, fp32),
+    experimentDataSignature({ instances }, [], null, fp32));
+});
+
 test('GPU-model holdouts unify cross-provider RTX aliases and A10 prefixes without merging A10G', () => {
   const rows = [
     { provider: 'aws', name: 'g7e.2xlarge', gpu: 'NVIDIA RTX PRO Server 6000', gpuCount: 1 },

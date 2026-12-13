@@ -1,56 +1,105 @@
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
-import { fitGpuResourceExperiments } from '../lib/gpu-resource-models.js';
+import { writeFile, mkdir } from 'node:fs/promises';
+import { fitGpuResourceExperiments, predictGpuResourcePrice } from '../lib/gpu-resource-models.js';
+import { MODEL_REFERENCE } from '../lib/reference-machine.js';
+import { displayedGpuResourceModel, gpuMemoryCorrelation } from '../lib/gpu-resource-view.js';
+import { fitInputs, root, num, pct } from './fit-inputs.mjs';
 
-const root = new URL('../', import.meta.url);
-const read = async name => JSON.parse(await readFile(new URL(`data/${name}.json`, root), 'utf8'));
-const [catalog, sources, gpuModels, fp32, bandwidth] = await Promise.all([
-  read('price-catalog'), Promise.all(['benchmarks', 'cpu-benchmarks-expanded', 'gpu-cpu-benchmarks', 'sparecores-benchmarks'].map(read)),
-  read('gpu-model-benchmarks'), read('gpu-fp32'), read('gpu-bandwidth'),
-]);
-const report = fitGpuResourceExperiments(catalog, sources, gpuModels, fp32, bandwidth);
-const num = value => Number.isFinite(value) ? value.toFixed(6) : 'Unavailable';
-const pct = value => Number.isFinite(value) ? `${(value * 100).toFixed(2)}%` : 'Unavailable';
-const metricRow = (variant, validation) => `| ${variant.label} | ${validation?.testedCount ?? 0}/${variant.sampleCount} | ${pct(validation?.mape)} | ${pct(validation?.familyMape)} | ${num(validation?.logR2)} |`;
-let markdown = `# GPU resource models: sum versus product\n\nPrices: ${report.priceUpdatedAt}. Generated: ${report.generatedAt}. Model version: ${report.resourceModelVersion}.\n\n`;
-markdown += 'Both models include a RAM + CPU Geekbench host baseline. GPU inputs F (dense FP32 TFLOPS), B (memory bandwidth in decimal GB/s), and V (source-normalized VRAM GiB) are per device. n is the whole identical GPU count.\n\n';
-markdown += '- Additive GPU contribution: `P = P_host + n × [aF + bB + cV]`.\n- Multiplicative GPU contribution: `P = P_host + n × A(F/30)^alpha(B/1000)^beta(V/40)^gamma`.\n\n';
-markdown += 'These are fixed, prespecified forms on the same eligible configurations. Their held-out results are exploratory comparisons, not an independent validation of choosing the lower-error model afterward.\n\n';
-for (const [key,value] of Object.entries(report.methodology ?? {})) markdown += `**${key}:** ${typeof value === 'string' ? value : JSON.stringify(value)}\n\n`;
-markdown += '## Coverage\n\n```json\n' + JSON.stringify(report.coverage,null,2) + '\n```\n\n';
-for (const [heading,key] of [['Whole machine families held out','validation'],['Whole GPU models held out','gpuModelValidation']]) {
-  markdown += `## ${heading}\n\n| Model | Tested | Mean absolute percentage error | Equal-family error | Log R² |\n|---|---:|---:|---:|---:|\n${report.variants.map(variant=>metricRow(variant,variant[key])).join('\n')}\n\n`;
+const { catalog, sources, gpuModels, fp32, bandwidth, options } = await fitInputs();
+const report = fitGpuResourceExperiments(catalog, sources, gpuModels, fp32, bandwidth, options);
+const displayed = displayedGpuResourceModel(report);
+if (!displayed?.fit) throw new Error('Cannot fit the displayed bandwidth model. Previous report preserved.');
+
+const { coverage, rows, singleResourceComparison, baselineComparison } = report;
+const models = [...singleResourceComparison.variants, ...report.variants];
+const correlation = gpuMemoryCorrelation(rows);
+const symbol = { fp32PerGpuTflops: 'F', bandwidthPerGpuGBps: 'B', vramPerGpuGiB: 'V' };
+
+function equation({ fit }) {
+  if (!fit) return 'Unavailable';
+  const term = fit.kind === 'additive'
+    ? fit.resourceKeys.map((key, i) => `${num(fit.rawCoefficients[i], 8)} × ${symbol[key]}`).join(' + ')
+    : [num(fit.A), ...fit.resourceKeys.map((key, i) =>
+      `(${symbol[key]}/${fit.reference[key]})^${num(fit.slopes[i])}`)].join(' × ');
+  return `P = H + n × (${term})`;
 }
-if (report.singleResourceComparison) {
-  const comparison = report.singleResourceComparison;
-  markdown += `## VRAM only versus bandwidth only\n\n${comparison.sampleCount} identical configurations, ${comparison.familyCount} families, ${comparison.gpuModelCount} GPU models. All four retain the RAM + CPU Geekbench host baseline and apply GPU count once.\n\n${comparison.note ?? ''}\n\n`;
-  for (const [heading,key,commonKey] of [['Whole machine families held out','validation','commonValidation'],['Whole GPU models held out','gpuModelValidation','commonGpuModelValidation']]) {
-    markdown += `### ${heading}\n\n| Model | Tested | Mean absolute percentage error | Equal-family error | Log R² |\n|---|---:|---:|---:|---:|\n${comparison.variants.map(variant=>metricRow(variant,variant[commonKey] ?? variant[key])).join('\n')}\n\n`;
+
+function comparison(title, key) {
+  const lines = [
+    `## ${title}`, '',
+    '| GPU contribution | Tested | Mean error | Median error | Equal-family error | Log R² |',
+    '|---|---:|---:|---:|---:|---:|',
+  ];
+  for (const model of models) {
+    const v = model[key];
+    const label = model.label.replace('CPU baseline + ', '');
+    lines.push(`| ${label} | ${v.testedCount}/${model.sampleCount} | ${pct(v.mape)} | ${pct(v.medianApe)} | ${pct(v.familyMape)} | ${num(v.logR2, 3)} |`);
   }
-  for (const variant of comparison.variants) {
-    const fit = variant.fit;
-    const key = fit?.resourceKeys?.[0];
-    const symbol = key === 'bandwidthPerGpuGBps' ? 'B' : 'V';
-    const formula = !fit ? 'Fit unavailable' : fit.kind === 'additive'
-      ? `P = P_host + n × ${num(fit.rawCoefficients[0])} × ${symbol}`
-      : `P = P_host + n × ${num(fit.A)} × (${symbol}/${num(fit.reference[key])})^${num(fit.slopes[0])}`;
-    markdown += `### ${variant.label}\n\n\`${formula}\`\n\n${variant.quality}. B = per-GPU memory bandwidth GB/s; V = per-GPU source-normalized VRAM GiB. CPU baseline as above; prices in USD/hour.\n\n| Parameter | Fitted value |\n|---|---:|\n${(variant.parameters ?? []).map(parameter=>`| ${parameter.label ?? parameter.key} | ${num(parameter.value)} |`).join('\n')}\n\n`;
-  }
-  markdown += 'Reduced equations are refitted inside every fold; earlier three-input models could use different nonzero inputs in their validation folds. All below-baseline price rows remain in the objective. Common-prediction errors and full-cohort completion are disclosed; comparisons are exploratory, without an independently validated winner selection.\n\n';
+  return lines.join('\n');
 }
-if (report.baselineComparison) {
-  const baseline = report.baselineComparison;
-  markdown += `## Previous model on the same configurations\n\n${baseline.label}: ${baseline.sampleCount} rows, ${baseline.familyCount} families, ${baseline.validation.testedCount} tested; mean error **${pct(baseline.validation.mape)}**, log R² **${num(baseline.validation.logR2)}**. ${baseline.note}\n\n`;
+
+function sensitivity(label, validation) {
+  const estimates = validation.foldFits.filter(fold => fold.status === 'fitted')
+    .map(fold => predictGpuResourcePrice(fold.fit, MODEL_REFERENCE)).filter(Number.isFinite);
+  if (estimates.length !== validation.groups) return `- Incomplete coverage when omitting ${label}.`;
+  return `- Omitting ${label} gave totals from $${num(Math.min(...estimates), 3)} to $${num(Math.max(...estimates), 3)} per hour.`;
 }
-for (const variant of report.variants) {
-  markdown += `## ${variant.label}\n\n${variant.quality}. Status: ${variant.status}.\n\n`;
-  markdown += `| Parameter | Fitted value |\n|---|---:|\n${(variant.parameters ?? []).map(parameter=>`| ${parameter.label ?? parameter.key} | ${num(parameter.value)} |`).join('\n')}\n\n`;
-  markdown += 'Full fitted structure and solver diagnostics:\n\n```json\n' + JSON.stringify(variant.fit,null,2) + '\n```\n\n';
-  markdown += `Training diagnostics: ${JSON.stringify(variant.training)}\n\n`;
-  for (const warning of variant.warnings ?? []) markdown += `- ${warning}\n`;
-  markdown += '\n';
-}
-markdown += '## Sources and reproduction\n\nPublic prices and CPU measurements retain their original provenance. Exact GPU FP32 mappings are in data/gpu-fp32.json; memory-bandwidth variants and primary source links are in data/gpu-bandwidth.json. Unverified variants and missing required metrics are excluded rather than estimated. These hardware peaks are not measured application throughput. Complete cohort rows, predictions and fold fits are in data/gpu-resource-experiments.json.\n';
-await mkdir(new URL('analysis/',root),{recursive:true});
-await writeFile(new URL('data/gpu-resource-experiments.json',root),JSON.stringify(report,null,2)+'\n');
-await writeFile(new URL('analysis/gpu-resource-report.md',root),markdown);
-console.log(JSON.stringify({coverage:report.coverage,variants:[...report.variants,...(report.singleResourceComparison?.variants ?? [])].map(variant=>({id:variant.id,quality:variant.quality,parameters:variant.parameters,validation:{mape:variant.validation?.mape,logR2:variant.validation?.logR2,tested:variant.validation?.testedCount},gpuModelValidation:{mape:variant.gpuModelValidation?.mape,logR2:variant.gpuModelValidation?.logR2,tested:variant.gpuModelValidation?.testedCount}}))},null,2));
+
+const h100 = displayed.gpuModelValidation.foldFits.find(fold => fold.status === 'fitted' && fold.heldOutGroups.includes('h100'));
+const highEnd = h100
+  ? `- Omitting the H100 group (${h100.testCount} configurations) gave $${num(predictGpuResourcePrice(h100.fit, MODEL_REFERENCE), 3)} per hour for the same reference.`
+  : '';
+const localDate = new Date(report.priceUpdatedAt).toLocaleDateString('en-US',
+  { timeZone: 'America/Los_Angeles', dateStyle: 'long' });
+
+const markdown = `# GPU price estimates and model comparisons
+
+The displayed equation estimates the hourly price of a whole machine in USD.
+
+**${equation(displayed)}**
+
+H is the [CPU and RAM estimate](experiments-report.md). The GPU contribution scales with the number of full GPUs (n) and memory bandwidth per device (B, in GB/s). The fit minimizes squared log errors in total price, giving each machine family equal weight. It keeps every observation, including the ${displayed.fit.diagnostics.atOrBelowCpuBaselineCount} priced at or below its fitted host cost.
+
+The catalog for ${localDate} (Pacific time) contains ${coverage.catalogGpuCount} eligible whole-GPU candidates before matching. The comparison uses ${rows.length} complete configurations across ${coverage.familyCount} provider-specific families and ${coverage.gpuModelCount} GPU models. All candidates require the same data, including FP32 throughput and VRAM, even when an equation omits them.
+
+## Reading the checks
+
+Each split refits both stages, excluding the test machines' families from the CPU baseline. Errors measure absolute differences as a percentage of the listed price. The mean and median count each configuration once. The equal-family column averages family means. Check test counts before comparing models.
+
+We chose the bandwidth equation after examining alternatives. These results describe how the fixed equations performed on this sample. Independent data would be needed to test the choice itself.
+
+${comparison('Holding out one machine family at a time', 'validation')}
+
+${comparison('Holding out one GPU model across providers', 'gpuModelValidation')}
+
+## Sensitivity of the reference price
+
+Applying each refitted equation to the same reference shows how much the choice of machines matters. The all-data estimate is $${num(predictGpuResourcePrice(displayed.fit, MODEL_REFERENCE), 3)} per hour.
+
+${sensitivity('one machine family at a time', displayed.validation)}
+${sensitivity('one GPU hardware model at a time', displayed.gpuModelValidation)}
+${highEnd}
+
+These ranges summarize the observed refits. They have no prescribed confidence level and may miss larger errors on hardware outside the sample.
+
+## What changes with other GPU inputs
+
+Per-device bandwidth and VRAM have a correlation of ${num(correlation.raw, 3)} across ${correlation.count} configurations. Many configurations share hardware. Correlation and zero coefficients in a constrained fit cannot establish the market value of an individual component.
+
+F is peak dense FP32 throughput in TFLOPS per GPU. V is nominal memory in GiB per GPU under the catalog's unit conventions. Each equation counts the devices once. The additive coefficients and power-law exponents are constrained to be nonnegative.
+
+| GPU contribution | Fitted equation in USD per hour |
+|---|---|
+${models.map(m => `| ${m.label} | ${equation(m)} |`).join('\n')}
+
+The earlier joint RAM, CPU score, VRAM and FP32 model tested ${baselineComparison.validation.testedCount}/${baselineComparison.sampleCount} of these machines with a mean error of ${pct(baselineComparison.validation.mape)}. It also changes the fitting objective, so the comparison cannot isolate the effect of bandwidth.
+
+## Inputs and reproduction
+
+Run **node scripts/fit-gpu-resources.mjs** in the project directory. The [full results](../data/gpu-resource-experiments.json) retain every prediction, missing-input count, fold fit and solver diagnostic. See the [bandwidth](../data/gpu-bandwidth.json) and [FP32](../data/gpu-fp32.json) mappings for sources and variants. Hardware peaks describe specifications and may differ from application performance.
+
+Snapshot ${report.priceUpdatedAt} · Computed ${report.generatedAt} · Model ${report.resourceModelVersion} · Input signature ${report.sourceDataSignature}
+`;
+await mkdir(new URL('analysis/', root), { recursive: true });
+await writeFile(new URL('data/gpu-resource-experiments.json', root), JSON.stringify(report, null, 2) + '\n');
+await writeFile(new URL('analysis/gpu-resource-report.md', root), markdown);
+console.log(`${displayed.id} on ${rows.length} machines, family holdout MAPE ${pct(displayed.validation.mape)}`);

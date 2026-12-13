@@ -2,7 +2,7 @@
 // Shared by the browser and the reproducible offline report; no synthetic benchmark scores.
 import { fitLogModel } from './regression.js';
 
-export const MODEL_VERSION = '4.1.0';
+export const MODEL_VERSION = '4.2.0';
 export const MODEL_SPECS = {
   cpu: { label: 'CPU instances', keys: ['ramGiB', 'cpuScore'], symbols: ['α', 'β'], reference: { ramGiB: 16, cpuScore: 5000 } },
   gpu: { label: 'Single-GPU instances', keys: ['ramGiB', 'cpuScore', 'vramGiB', 'gpuScore'], symbols: ['α', 'β', 'γ', 'δ'], reference: { ramGiB: 32, cpuScore: 5000, vramGiB: 16, gpuScore: 100000 } },
@@ -86,7 +86,14 @@ export function rSquared(actual, predicted) {
 
 export function machineFamily(instance) {
   if (instance.provider === 'aws') return `aws:${instance.name.split('.')[0]}`;
-  if (instance.provider === 'azure') return `azure:${instance.name.replace(/^Standard_/i, '').replace(/^([a-z]+)\d+/i, '$1')}`;
+  if (instance.provider === 'azure') {
+    // E16-4ads and E16ads share a series. M-series memory sizes also appear
+    // as numeric suffixes before the generation. Keep A100, T4 and v5 intact.
+    const series = instance.name.replace(/^Standard_/i, '')
+      .replace(/^([a-z]+)\d+(?:-\d+)?/i, '$1')
+      .replace(/_\d+(?=_v\d+$)/i, '');
+    return 'azure:' + series;
+  }
   if (instance.provider === 'gcp') return `gcp:${instance.name.split('-')[0]}`;
   return `${instance.provider}:${instance.family || instance.name.replace(/\d+/g, '#')}`;
 }
@@ -373,29 +380,50 @@ export function analyzeGpuBundle(cpuRows, rows, { bootstrapRepeats = 400 } = {})
 }
 
 const canonical = value => String(value).toLowerCase().replace(/^standard_/, '');
+const configurationId = row => row.provider + ':' + canonical(row.name);
+export const failedProviderIds = catalog => (catalog.providers ?? [])
+  .filter(provider => provider.status && provider.status !== 'fresh')
+  .map(provider => provider.id).sort();
+
+function priceEligible(row, now, failed) {
+  const observed = Date.parse(row.observedAt);
+  const age = now - observed;
+  if (failed.has(row.provider) || !(age >= 0 && age <= 36 * 3600000)) return false;
+  return (row.priceEffectiveAt == null || Date.parse(row.priceEffectiveAt) <= observed)
+    && (row.pricePublishedAt == null || Date.parse(row.pricePublishedAt) <= observed)
+    && (row.priceEffectiveUntil == null || Date.parse(row.priceEffectiveUntil) > observed);
+}
 const gpuKey = value => String(value).toLowerCase().replace(/^nvidia\s+|^tesla\s+/g, '').replace(/\s+/g, ' ').trim();
+
+// Older Inspector snapshots stored the task directly under the server. New
+// snapshots use run 0. Both forms must identify the exact vendor and machine.
+export function verifiedInspectorRun(benchmark, instance, commit) {
+  const source = /^https:\/\/raw\.githubusercontent\.com\/SpareCores\/sc-inspector-data\/([0-9a-f]{40})\/data\/(aws|azure|gcp|alicloud)\/([^/]+)\/(?:0\/)?geekbench\/stdout$/.exec(benchmark.url ?? '');
+  return Boolean(source && (commit === undefined || source[1] === commit)
+    && source[2] === (instance.provider === 'alibaba' ? 'alicloud' : instance.provider)
+    && source[3] === encodeURIComponent(instance.name)
+    && benchmark.sourceType === 'sparecores-original-measured-output'
+    && benchmark.nominalSpecsVerified === true && /^Linux\s/.test(benchmark.kernel ?? ''));
+}
+
 function compatibleCpu(benchmark, instance) {
   if (!benchmark || !positive(benchmark.score) || !/^6\.[1-7]\.\d+$/.test(benchmark.version)
     || /\bSME\b/i.test(`${benchmark.edition ?? ''} ${benchmark.instructionSets ?? ''}`)
     || benchmark.vcpus !== instance.vcpus || benchmark.ramGiB !== instance.ramGiB) return false;
   if (/^https:\/\/browser\.geekbench\.com\/v6\/cpu\/\d+$/.test(benchmark.url ?? '')) return /Linux/i.test(benchmark.edition ?? '');
-  const source = (benchmark.url ?? '').match(/^https:\/\/raw\.githubusercontent\.com\/SpareCores\/sc-inspector-data\/[0-9a-f]{40}\/data\/(aws|azure|gcp)\/([^/]+)\/geekbench\/stdout$/);
-  return Boolean(source && benchmark.sourceType === 'sparecores-original-measured-output'
-    && benchmark.nominalSpecsVerified === true && /^Linux\s/.test(benchmark.kernel ?? '')
-    && source[1] === instance.provider && canonical(decodeURIComponent(source[2])) === canonical(instance.name));
+  return verifiedInspectorRun(benchmark, instance);
 }
 export function buildModelDataset(catalog, cpuSources, gpuModels, { now = Date.now() } = {}) {
-  const records = cpuSources.flatMap(source => source?.records ?? []);
-  const cpu = [], gpu = [], excluded = {}, annotated = [];
+  const records = Map.groupBy(cpuSources.flatMap(source => source?.records ?? []), configurationId);
+  const failed = new Set(failedProviderIds(catalog));
+  const cpu = [], gpu = [], excluded = {}, annotated = [], priced = [];
   const reject = reason => { excluded[reason] = (excluded[reason] || 0) + 1; };
   const seen = new Set();
   for (const instance of catalog.instances ?? []) {
-    const id = `${instance.provider}:${canonical(instance.name)}`;
+    const id = configurationId(instance);
     if (seen.has(id)) { reject('Duplicate configuration'); continue; }
     seen.add(id);
     if (!positive(instance.hourlyUsd)) { reject('Invalid price'); continue; }
-    const observed = Date.parse(instance.observedAt);
-    const stalePrice = !Number.isFinite(observed) || now - observed > 36 * 3600000;
     // For separately billed Google GPU add-ons, the provider's unchanged underlying
     // N1 host shape is the CPU benchmark target; no score is scaled or imputed.
     const pairedHost = instance.provider === 'gcp' && instance.gpuCount === 1
@@ -403,7 +431,7 @@ export function buildModelDataset(catalog, cpuSources, gpuModels, { now = Date.n
       && instance.name.startsWith(`${instance.cpuBenchmarkName} + 1× `)
       && instance.cpuBenchmarkBasis === 'exact-underlying-host-shape';
     const cpuTarget = pairedHost ? { ...instance, name: instance.cpuBenchmarkName } : instance;
-    const matches = records.filter(record => record.provider === instance.provider && canonical(record.name) === canonical(cpuTarget.name));
+    const matches = records.get(configurationId(cpuTarget)) ?? [];
     const benchmarks = matches.map(record => record.geekbench6Multi).filter(benchmark => compatibleCpu(benchmark, cpuTarget));
     const unique = [...new Map(benchmarks.map(row => [row.browserUrl ?? row.url, row])).values()];
     const cpuScore = quantile(unique.map(row => row.score), 0.5);
@@ -417,7 +445,10 @@ export function buildModelDataset(catalog, cpuSources, gpuModels, { now = Date.n
     const row = { ...instance, id, modelFamily: machineFamily(instance), cpuScore, cpuBenchmarkBasis: pairedHost ? 'Paired exact underlying VM host; GPU attachment not benchmarked' : 'Exact VM shape',
       cpuBenchmarks: unique, gpuScore: proxy?.score ?? null, gpuBenchmark: proxy ? { ...proxy, basis: 'GPU-model proxy', url: proxy.sourceUrl ?? proxy.url ?? gpuModels.methodology.sourceUrl } : null };
     annotated.push(row);
-    if (stalePrice) { reject('Price older than 36 hours'); continue; }
+    if (!priceEligible(row, now, failed)) { reject('Stale provider or price outside its valid time window'); continue; }
+    // All model families start with this same dated sample. The full catalog
+    // still includes retained prices and the original observation dates.
+    priced.push(row);
     if (instance.ramUnit === 'GB' || instance.vramUnit === 'GB') {
       reject('Memory byte convention not verified'); continue;
     }
@@ -433,12 +464,12 @@ export function buildModelDataset(catalog, cpuSources, gpuModels, { now = Date.n
       cpu.push(row);
     }
   }
-  return { cpu, gpu, annotated, excluded, catalogCount: catalog.instances?.length ?? 0 };
+  return { cpu, gpu, annotated, priced, excluded, catalogCount: catalog.instances?.length ?? 0 };
 }
 
 export function fitModels(catalog, cpuSources, gpuModels, options = {}) {
   const dataset = buildModelDataset(catalog, cpuSources, gpuModels, options);
-  return { modelVersion: MODEL_VERSION, generatedAt: new Date(options.now ?? Date.now()).toISOString(), priceUpdatedAt: catalog.updatedAt,
+  return { modelVersion: MODEL_VERSION, generatedAt: options.generatedAt ?? new Date(options.now ?? Date.now()).toISOString(), priceUpdatedAt: catalog.updatedAt,
     catalogCount: dataset.catalogCount, catalogProviders: catalog.providers, eligibleCount: dataset.cpu.length + dataset.gpu.length,
     exclusions: dataset.excluded, sourceAttributions: cpuSources.map(source => source?.attribution).filter(Boolean),
     benchmarkBasis: { cpu: 'Geekbench 6.1–6.7 multi-core, Linux without SME, exact VM shape and full vCPU count; no score scaling', gpu: 'Geekbench 7 OpenCL hardware-model reference; a labeled proxy for a single allocated GPU' },

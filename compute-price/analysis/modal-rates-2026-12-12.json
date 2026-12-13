@@ -1,0 +1,93 @@
+{
+  "provider": "Modal",
+  "observedAt": "2026-12-13T02:22:11.247139+00:00",
+  "priceSourceUrl": "https://modal.com/pricing",
+  "resourceSourceUrl": "https://modal.com/docs/guide/resources",
+  "placementSourceUrl": "https://modal.com/docs/guide/region-selection",
+  "currency": "USD",
+  "includedInWholeMachineModel": false,
+  "basis": "Base compute charges for 3,600 seconds at the posted per-second rates. Each GPU price excludes CPU and memory. CPU and memory charges use the larger of requested and actual usage. No region selection, plan credits, discounts, storage or network costs included.",
+  "rates": [
+    {
+      "resource": "Nvidia B300",
+      "unit": "GPU",
+      "usdPerSecond": 0.002497,
+      "usdPerHour": 8.9892
+    },
+    {
+      "resource": "Nvidia B200",
+      "unit": "GPU",
+      "usdPerSecond": 0.002081,
+      "usdPerHour": 7.4916
+    },
+    {
+      "resource": "Nvidia H200 SXM",
+      "unit": "GPU",
+      "usdPerSecond": 0.001386,
+      "usdPerHour": 4.9896
+    },
+    {
+      "resource": "Nvidia H100 SXM5",
+      "unit": "GPU",
+      "usdPerSecond": 0.001192,
+      "usdPerHour": 4.2912
+    },
+    {
+      "resource": "Nvidia RTX PRO 6000",
+      "unit": "GPU",
+      "usdPerSecond": 0.000942,
+      "usdPerHour": 3.3912
+    },
+    {
+      "resource": "Nvidia A100, 80 GB",
+      "unit": "GPU",
+      "usdPerSecond": 0.000747,
+      "usdPerHour": 2.6892
+    },
+    {
+      "resource": "Nvidia A100, 40 GB",
+      "unit": "GPU",
+      "usdPerSecond": 0.000608,
+      "usdPerHour": 2.1888
+    },
+    {
+      "resource": "Nvidia L40S",
+      "unit": "GPU",
+      "usdPerSecond": 0.000553,
+      "usdPerHour": 1.9908
+    },
+    {
+      "resource": "Nvidia A10",
+      "unit": "GPU",
+      "usdPerSecond": 0.000275,
+      "usdPerHour": 0.99
+    },
+    {
+      "resource": "Nvidia L4",
+      "unit": "GPU",
+      "usdPerSecond": 0.000206,
+      "usdPerHour": 0.7416
+    },
+    {
+      "resource": "Nvidia T4",
+      "unit": "GPU",
+      "usdPerSecond": 0.00015,
+      "usdPerHour": 0.54
+    },
+    {
+      "resource": "CPU",
+      "unit": "physical core",
+      "usdPerSecond": 1.31e-05,
+      "usdPerHour": 0.04716,
+      "minimumCores": 0.125,
+      "vcpuEquivalentPerCore": 2
+    },
+    {
+      "resource": "Memory",
+      "unit": "GiB",
+      "usdPerSecond": 2.22e-06,
+      "usdPerHour": 0.007992,
+      "minimumMiB": 128
+    }
+  ]
+}

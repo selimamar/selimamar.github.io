@@ -11,6 +11,7 @@
     "dev": "node dev/server.mjs",
     "build": "node build/build.mjs",
     "test": "node --test test/*.test.mjs",
+    "refit": "node scripts/refresh-for-hugo.mjs --refit",
     "refresh": "node scripts/update-prices.mjs && node scripts/fit-model.mjs && node scripts/fit-experiments.mjs && node scripts/fit-gpu-resources.mjs && node scripts/fit-reference-history.mjs && node scripts/fit-residuals.mjs",
     "fit": "node scripts/fit-model.mjs && node scripts/fit-experiments.mjs && node scripts/fit-gpu-resources.mjs && node scripts/fit-reference-history.mjs && node scripts/fit-residuals.mjs",
     "experiments": "node scripts/fit-experiments.mjs && node scripts/fit-gpu-resources.mjs && node scripts/fit-reference-history.mjs && node scripts/fit-residuals.mjs",

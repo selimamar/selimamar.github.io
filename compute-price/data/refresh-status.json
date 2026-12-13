@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "status": "updated",
-  "attemptedAt": "2026-11-13T19:55:51.860Z",
-  "completedAt": "2026-11-13T19:56:36.361Z",
-  "priceUpdatedAt": "2026-11-13T19:55:52.084Z",
-  "catalogCount": 4062,
-  "cpuCount": 2025,
-  "gpuCount": 82,
+  "attemptedAt": "2026-12-13T02:36:14.499Z",
+  "completedAt": "2026-12-13T02:36:39.480Z",
+  "priceUpdatedAt": "2026-12-13T02:36:14.630Z",
+  "catalogCount": 4295,
+  "cpuCount": 2438,
+  "gpuCount": 115,
   "freshProviders": [
     "aws",
     "azure",

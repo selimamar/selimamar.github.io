@@ -1,25 +1,52 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
+import { read, root, num, pct } from './fit-inputs.mjs';
 import { residualDiagnostics } from '../lib/residuals.js';
 import { displayedGpuResourceModel } from '../lib/gpu-resource-view.js';
 
-const root = new URL('../', import.meta.url);
-const read = async file => JSON.parse(await readFile(new URL(file, root), 'utf8'));
-const [cpuReport, gpuReport] = await Promise.all([read('data/experiments.json'), read('data/gpu-resource-experiments.json')]);
+const [cpuReport, gpuReport] = await Promise.all([read('experiments'), read('gpu-resource-experiments')]);
+if (cpuReport.priceUpdatedAt !== gpuReport.priceUpdatedAt) throw new Error('CPU and GPU price snapshots differ.');
 const cpuModel = cpuReport.cpu.displayed, gpuModel = displayedGpuResourceModel(gpuReport);
 const result = { schemaVersion: 1, generatedAt: new Date().toISOString(), models: {
   cpu: { model: cpuModel.id, priceUpdatedAt: cpuReport.priceUpdatedAt, ...residualDiagnostics(cpuModel.validation) },
   gpu: { model: gpuModel.id, priceUpdatedAt: gpuReport.priceUpdatedAt, ...residualDiagnostics(gpuModel.validation) },
 } };
 await writeFile(new URL('data/residual-diagnostics.json', root), JSON.stringify(result, null, 2) + '\n');
-const format = value => Number.isFinite(value) ? value.toFixed(6) : 'Unavailable';
-let text = '# Residual diagnostics for displayed price models\n\n';
-text += 'Uses the same family-held-out whole-machine predictions as the website fit plots. Every eligible configuration has equal weight; no tails or outliers are discarded. Historical AWS index reconstructions are not pooled into these diagnostics.\n\n';
-text += 'The residual is `ln(listed price) - ln(held-out predicted price)`. Positive errors mean underprediction. Gaussian mean and standard deviation use maximum likelihood (variance divisor n), without forcing the mean to zero. Histogram density integrates to one; the Gaussian curve uses the same density scale.\n\n';
-text += '| Model | Price snapshot | Configurations | Families | Gaussian mean | Gaussian sigma | Skewness | Excess kurtosis | Mean absolute price error |\n|---|---|---:|---:|---:|---:|---:|---:|---:|\n';
+
+const providers = { aws: 'AWS', azure: 'Microsoft Azure', gcp: 'Google Cloud', alibaba: 'Alibaba Cloud' };
+const summary = [];
+const byProvider = [];
 for (const [kind, stats] of Object.entries(result.models)) {
-  text += `| ${kind.toUpperCase()} / ${stats.model} | ${stats.priceUpdatedAt} | ${stats.sampleCount} | ${stats.familyCount} | ${format(stats.mean)} | ${format(stats.sigma)} | ${format(stats.skewness)} | ${format(stats.excessKurtosis)} | ${format(stats.mape * 100)}% |\n`;
+  const label = kind.toUpperCase();
+  const moments = [stats.mean, stats.sigma, stats.skewness, stats.excessKurtosis].map(v => num(v, 4));
+  summary.push(`| ${label} | ${stats.sampleCount} | ${stats.familyCount} | ${moments.join(' | ')} | ${pct(stats.mape)} |`);
+  for (const [provider, predictions] of [...Map.groupBy(stats.rows, row => row.provider)].sort(([a], [b]) => a.localeCompare(b))) {
+    const group = residualDiagnostics({ predictions });
+    byProvider.push(`| ${label} | ${providers[provider] ?? provider} | ${group.sampleCount} | ${group.familyCount} | ${num(group.mean, 4)} | ${pct(group.mape)} |`);
+  }
 }
-text += '\nA fitted bell curve does not certify a useful model. Inspect zero-centering, systematic patterns, variation across price levels, distribution shape and held-out error magnitude. Repeated sizes and shared training folds induce dependence; no iid normality p-value or calibrated prediction interval is claimed. The GPU equation was chosen after exploratory comparisons, so its reported held-out checks are not an independent validation of that selection.\n\n';
-text += 'Reference: [NIST residual analysis](https://www.itl.nist.gov/div898/handbook/pri/section2/pri24.htm).\n\nReproduce with `npm run diagnostics`; normal fit/refresh commands also regenerate these saved diagnostics. Browser plots and downloads recompute directly from the active displayed model, including newer live prices.\n';
+const text = `# How far the displayed estimates miss
+
+These checks use the same whole-machine predictions as the price plots for ${cpuReport.priceUpdatedAt}. Each prediction comes from a fit that excluded the machine's family. We count each configuration once and retain every error.
+
+The signed error is **ln(listed price / predicted price)**. Positive values mean the estimate was too low. A mean near zero can hide large misses in opposite directions. The last column measures the average absolute difference as a percentage of the listed price.
+
+| Model | Machines | Families | Mean log error | Std. dev. | Skewness | Excess kurtosis | Mean absolute % error |
+|---|---:|---:|---:|---:|---:|---:|---:|
+${summary.join('\n')}
+
+## Errors by provider
+
+These are subsets of the same family tests. Other families at the same provider can still appear in training. Small samples can reflect a single hardware family.
+
+| Model | Provider | Machines | Families | Mean log error | Mean absolute % error |
+|---|---|---:|---:|---:|---:|
+${byProvider.join('\n')}
+
+## Reading the charts
+
+The bell curve uses the observed mean and maximum-likelihood standard deviation (variance divisor n). The histogram uses density so that the bar areas sum to one. Related machine sizes and shared training sets make the errors dependent. The curve describes their shape and cannot supply a calibrated prediction interval. Choosing the GPU equation after inspecting the comparisons can make its reported accuracy optimistic.
+
+The [saved residuals](../data/residual-diagnostics.json) include each listed price, prediction and log error. Run **node scripts/fit-residuals.mjs** to regenerate them. See also the [NIST guide to residual analysis](https://www.itl.nist.gov/div898/handbook/pri/section2/pri24.htm).
+`;
 await writeFile(new URL('analysis/residual-report.md', root), text);
-console.log(JSON.stringify(Object.fromEntries(Object.entries(result.models).map(([kind, { rows, ...stats }]) => [kind, stats])), null, 2));
+console.log(summary.join('\n'));

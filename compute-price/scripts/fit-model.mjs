@@ -1,24 +1,20 @@
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { writeFile, mkdir } from 'node:fs/promises';
 import { fitModels } from '../lib/model.js';
+import { fitInputs, root, num, pct as percent } from './fit-inputs.mjs';
 
-const root = new URL('../', import.meta.url);
-const read = async name => JSON.parse(await readFile(new URL(`data/${name}.json`, root), 'utf8'));
-const catalog = await read('price-catalog');
-const sources = await Promise.all(['benchmarks', 'cpu-benchmarks-expanded', 'gpu-cpu-benchmarks', 'sparecores-benchmarks'].map(read));
-const gpuModels = await read('gpu-model-benchmarks');
-const report = fitModels(catalog, sources, gpuModels);
+const { catalog, sources, gpuModels, options } = await fitInputs();
+const report = fitModels(catalog, sources, gpuModels, options);
 if (!report.eligibleCount) throw new Error('No fresh prices matched compatible benchmark records; previous model preserved.');
 await writeFile(new URL('data/model.json', root), JSON.stringify(report, null, 2) + '\n');
 await mkdir(new URL('analysis/', root), { recursive: true });
-const f = n => Number.isFinite(n) ? n.toFixed(6) : 'Unavailable';
-const percent = n => Number.isFinite(n) ? `${(n * 100).toFixed(2)}%` : 'Unavailable';
+const f = value => num(value);
 const powerLaw = fit => `${f(fit.A)} × ${fit.keys.map((key, i) => `(${key}/${fit.reference[key]})^${f(fit.slopes[i])}`).join(' × ')}`;
 const equation = fit => fit.kind === 'cpu-plus-gpu'
   ? `P_VM = [${powerLaw(fit.cpuFit)}] + [${powerLaw(fit.gpuFit)}] USD/hour`
   : `P = ${powerLaw(fit)} USD/hour`;
 const rawFeatures = { ramGiB: 'R', cpuScore: 'C', vramGiB: 'V', gpuScore: 'G' };
 
-let summary = `# Compute Price: fitted VM price models\n\nModel version: ${report.modelVersion ?? '4.0.0'}. Prices observed: ${report.priceUpdatedAt}. Model generated: ${report.generatedAt}.\n\n${report.catalogCount} public-price configurations; ${report.eligibleCount} configurations actually included in the fits. Equal configuration weights during fitting, one selected US region per provider; no region duplication. GPU method selection weights inner validation families equally.\n\n`;
+let summary = `# Earlier Geekbench price models\n\nThis report preserves the single-GPU benchmark comparison and leave-one-family-out CPU check. For the displayed estimates, see the [CPU report](experiments-report.md) and [GPU report](gpu-resource-report.md).\n\nModel version: ${report.modelVersion ?? '4.0.0'}. Prices observed: ${report.priceUpdatedAt}. Model generated: ${report.generatedAt}.\n\n${report.catalogCount} public-price configurations; ${report.eligibleCount} configurations actually included in the fits. Equal configuration weights during fitting, one selected US region per provider; no region duplication. GPU method selection weights inner validation families equally.\n\n`;
 for (const type of ['cpu', 'gpu']) {
   const m = report[type];
   summary += `## ${m.label}\n\n${m.sampleCount} configurations, ${m.familyCount} provider × machine families; providers: ${m.providers.join(', ')}.\n\n`;
@@ -36,8 +32,8 @@ for (const type of ['cpu', 'gpu']) {
   summary += '| Parameter | Estimate | 95% family-bootstrap interval |\n|---|---:|---:|\n';
   for (const parameter of m.parameters) summary += `| ${parameter.symbol} (${parameter.label ?? parameter.key}) | ${f(parameter.value)} | ${parameter.interval ? parameter.interval.map(f).join(' to ') : 'Unavailable'} |\n`;
   const validation = m.validation;
-  summary += `\nTraining log R²: ${f(m.fit.logR2)}. Maximum VIF: ${f(m.fit.maxVif)}.\n\n### ${type === 'gpu' && validation.foldSelections ? 'Headline validation: nested method selection' : 'Family-held-out validation'}\n\n${validation.method}\n\n- Tested ${validation.testedCount}/${m.sampleCount} configurations across ${validation.completedGroups}/${validation.groups} families.\n- Held-out mean absolute percentage error: **${percent(validation.mape)}**.\n- Held-out median absolute percentage error: ${percent(validation.medianApe)}.\n- Held-out log R²: ${f(validation.logR2)}.\n- Held-out dollar R²: ${f(validation.priceR2)}.\n- Held-out RMS log error: ${f(validation.rmsle)}.\n- Within ±20%: ${percent(validation.within20)}.\n- ${validation.baselineLabel ?? 'RAM-only baseline'} mean percentage error (${validation.baselineTestedCount} tested predictions): ${percent(validation.baselineMape)}.\n- Skipped families: ${validation.skippedGroups.join(', ') || 'None'}.\n\n`;
-  if (Number.isFinite(validation.familyMape)) summary += `Averaging each family's mean percentage error equally gives ${percent(validation.familyMape)}. The headline error above averages tested configurations equally.\n\n`;
+  summary += `\nTraining log R²: ${f(m.fit.logR2)}. Maximum VIF: ${f(m.fit.maxVif)}.\n\n### ${type === 'gpu' && validation.foldSelections ? 'Nested method selection' : 'Family-held-out validation'}\n\n${validation.method}\n\n- Tested ${validation.testedCount}/${m.sampleCount} configurations across ${validation.completedGroups}/${validation.groups} families.\n- Held-out mean absolute percentage error: **${percent(validation.mape)}**.\n- Held-out median absolute percentage error: ${percent(validation.medianApe)}.\n- Held-out log R²: ${f(validation.logR2)}.\n- Held-out dollar R²: ${f(validation.priceR2)}.\n- Held-out RMS log error: ${f(validation.rmsle)}.\n- Within ±20%: ${percent(validation.within20)}.\n- ${validation.baselineLabel ?? 'RAM-only baseline'} mean absolute percentage error (${validation.baselineTestedCount} tested predictions): ${percent(validation.baselineMape)}.\n- Skipped families: ${validation.skippedGroups.join(', ') || 'None'}.\n\n`;
+  if (Number.isFinite(validation.familyMape)) summary += `Averaging each family's mean absolute percentage error equally gives ${percent(validation.familyMape)}. The headline error above averages tested configurations equally.\n\n`;
   if (validation.methodComparisons?.length) {
     summary += '### Fixed-method comparisons\n\nEvery candidate uses the same eligible GPU sample and family holdout boundaries; the table reports any unavailable predictions. These comparisons explain method choice. Selecting a candidate after inspecting this table does not make its error an independent estimate of the selection procedure. The nested result above remains the headline validation.\n\n| Fixed method | Tested / sample | Families tested | Mean price error | Family-mean price error | Log R² | RMS log error |\n|---|---:|---:|---:|---:|---:|---:|\n';
     for (const comparison of validation.methodComparisons) {

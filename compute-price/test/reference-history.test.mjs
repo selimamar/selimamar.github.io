@@ -145,6 +145,15 @@ test('changing the reference reevaluates saved daily fits without changing price
   assert.deepEqual(previous, original);
 });
 
+test('archive counts include hardware mismatches removed before the benchmark join', () => {
+  const { snapshot, mapping } = fixture();
+  snapshot.rejectedHardwareMismatch = [{ id: 'aws:mismatch', mismatchFields: ['ramGiB'] }];
+  snapshot.records[0].vcpus *= 2;
+  const { coverage } = fitHistoricalSnapshot(snapshot, mapping);
+  assert.equal(coverage.rejectedCount, 2);
+  assert.equal(coverage.sourceRecordCount, coverage.matchedCount + coverage.rejectedCount);
+});
+
 test('a failed AWS refresh does not relabel stale prices with another provider’s newer catalog date', () => {
   const { snapshot, mapping } = fixture();
   const catalog = { updatedAt: '2026-09-29T12:00:00Z',
